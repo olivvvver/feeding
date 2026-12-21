@@ -3,6 +3,8 @@
 给一家人用的「产前待办清单 + 产后宝宝记录」手机网页 PWA。自托管在本机 Docker，
 数据（SQLite + 备份 + 预留的照片目录）全部放在宿主机 `./data`。
 
+> 注：文档中的 `feeding.example.com` 是脱敏示例域名，部署时请换成你自己的域名。
+
 - 对外入口：<https://feeding.example.com>（本机 Cloudflare Tunnel → `http://127.0.0.1:8898`）
 - 设计与需求：[`REQUIREMENTS.md`](REQUIREMENTS.md)、[`design/`](design/)
 - 当前进度：**M1 已上线**（共享口令登录、记录人、三份种子清单 / 条目勾选、PWA、每日备份、导出）。M2 记录模块（喂奶 / 睡眠 / 排泄 / 成长 / 疫苗 / 用药与提醒）待开发；数据表结构已按需求建好。
