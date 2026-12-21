@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}喂养本{% endblock %}</title>
+  <meta name="theme-color" content="#F6F0E6" id="themeColorMeta">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="喂养本">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <link rel="manifest" href="{{ url_for('main.manifest') }}">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='icons/icon-192.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  {# 首屏前应用主题，避免闪白/闪黑 #}
+  <script>
+    try {
+      var pref = localStorage.getItem('feeding-theme') || 'auto';
+      var dark = pref === 'dark' || (pref === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    } catch (e) { /* 隐私模式忽略 */ }
+  </script>
+</head>
+<body data-page="{{ active_tab }}" data-csrf="{{ csrf_token() }}">
+<div class="app">
+  <header class="topbar">
+    <div class="top-left">
+      {% block top_left %}{% endblock %}
+    </div>
+    <div class="top-actions">
+      <button class="who" id="caregiverBtn" type="button" aria-label="切换记录人" aria-haspopup="dialog">
+        <span class="who-dot" id="whoDot">爸</span><span id="whoName">爸爸</span><span class="caret">▾</span>
+      </button>
+      <button class="icon-btn" id="settingsBtn" type="button" aria-label="设置" aria-haspopup="dialog">
+        <svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="pages">
+    {% block content %}{% endblock %}
+  </main>
+
+  <nav class="tabbar" aria-label="主导航">
+    <a class="{{ 'on' if active_tab == 'record' else '' }}" href="{{ url_for('main.record') }}">
+      <svg class="ic" aria-hidden="true"><use href="#i-bottle"/></svg>记录
+    </a>
+    <a class="{{ 'on' if active_tab == 'lists' else '' }}" href="{{ url_for('main.lists') }}">
+      <svg class="ic" aria-hidden="true"><use href="#i-list"/></svg>清单
+    </a>
+    <a class="{{ 'on' if active_tab == 'health' else '' }}" href="{{ url_for('main.health') }}">
+      <svg class="ic" aria-hidden="true"><use href="#i-pulse"/></svg>健康
+    </a>
+  </nav>
+</div>
+
+{# ---------------- 记录人弹层 ---------------- #}
+<dialog class="sheet" id="caregiverDialog" aria-label="谁在记录">
+  <div class="sheet-head">
+    <h3>谁在记录</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <div id="cgList">
+    {% for c in caregivers %}
+    <div class="radio-row cg-row" data-cg="{{ c.name }}">
+      <button type="button" class="radio-pick" data-pick-cg="{{ c.name }}">
+        <span class="dot"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span>
+        <span>{{ c.name }}</span>
+      </button>
+      {% if caregivers|length > 1 %}
+      <form method="post" action="{{ url_for('main.delete_caregiver', cid=c.id) }}" class="cg-del-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+        <button type="submit" class="cg-del" aria-label="删除记录人 {{ c.name }}">删除</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  <form class="inline-add" method="post" action="{{ url_for('main.add_caregiver') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+    <input type="text" name="name" id="cgNew" placeholder="添加记录人，如 外婆" maxlength="10" autocomplete="off" enterkeyhint="done">
+    <button type="submit">添加</button>
+  </form>
+  <p class="set-note" style="text-align:center">每条记录 / 勾选都会带上记录人的名字，方便夜里交接。</p>
+</dialog>
+
+{# ---------------- 设置弹层 ---------------- #}
+<dialog class="sheet" id="settingsDialog" aria-label="设置">
+  <div class="sheet-head">
+    <h3>设置</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <button type="button" class="set-row" id="setCaregiver">
+    <span><span class="s-t">记录人</span><span class="s-d">当前：<span id="setWho">爸爸</span> · 共 {{ caregivers|length }} 位</span></span>
+    <span class="s-go">管理 <svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
+  </button>
+  <div class="set-row">
+    <span><span class="s-t">宝宝出生日期</span><span class="s-d">随记录模块（下一阶段）上线，用于周龄与疫苗推算</span></span>
+    <span class="s-go">待上线</span>
+  </div>
+  <div class="set-row" style="border-bottom:0;padding-bottom:0">
+    <span><span class="s-t">外观</span><span class="s-d">深夜喂奶时用深色，眼睛不累</span></span>
+  </div>
+  <div class="seg seg-three" id="themeSeg" role="tablist" aria-label="外观">
+    <button type="button" role="tab" data-pref="auto">跟随系统</button>
+    <button type="button" role="tab" data-pref="light">浅色</button>
+    <button type="button" role="tab" data-pref="dark">深夜模式</button>
+  </div>
+  <button type="button" class="set-row" id="openPass">
+    <span><span class="s-t">家庭口令</span><span class="s-d">全家人共用一个口令，登录一次长期有效</span></span>
+    <span class="s-go">修改 <svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
+  </button>
+  <div class="set-row" style="border-bottom:0;padding-bottom:2px">
+    <span><span class="s-t">导出全部数据</span><span class="s-d">清单与条目一起导出（记录随 M2 加入）</span></span>
+  </div>
+  <div class="set-actions">
+    <a class="btn" href="{{ url_for('main.export_csv') }}">导出 CSV</a>
+    <a class="btn" href="{{ url_for('main.export_json') }}">导出 JSON</a>
+  </div>
+  <div class="set-row" style="border-bottom:0;margin-top:6px">
+    <span><span class="s-t">自动备份</span><span class="s-d">每天 03:00 备份到本机，保留 14 天{% if last_backup_text %} · 最近一次：{{ last_backup_text }}{% else %} · 还没备份过{% endif %}</span></span>
+  </div>
+  <form method="post" action="{{ url_for('auth.logout') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-danger-ghost" style="margin-top:10px">退出登录</button>
+  </form>
+</dialog>
+
+{# ---------------- 修改口令弹层 ---------------- #}
+<dialog class="sheet" id="passDialog" aria-label="修改家庭口令">
+  <div class="sheet-head">
+    <h3>修改家庭口令</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <form method="post" action="{{ url_for('main.change_passcode') }}" id="passForm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+    <div class="field-row"><label class="f-label" for="oldPass">原口令</label><input type="password" id="oldPass" name="old" autocomplete="current-password" required></div>
+    <div class="field-row"><label class="f-label" for="newPass">新口令</label><input type="password" id="newPass" name="new" autocomplete="new-password" minlength="4" required></div>
+    <div class="field-row"><label class="f-label" for="confirmPass">再输一次</label><input type="password" id="confirmPass" name="confirm" autocomplete="new-password" minlength="4" required></div>
+    <p class="set-note">口令至少 4 位；所有家人需用新口令重新登录一次（已登录的手机会保持登录）。</p>
+    <button type="submit" class="btn btn-primary" style="margin-top:14px">保存新口令</button>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite">
+  <span id="toastMsg"></span>
+  <button id="toastAct" type="button" hidden>撤销</button>
+</div>
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+  <div id="flashHolder" hidden data-msg="{{ messages[-1][1] }}" data-kind="{{ messages[-1][0] }}"></div>
+  {% endif %}
+{% endwith %}
+
+<!-- 图标雪碧图（与设计规范一致） -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-bottle" viewBox="0 0 24 24"><path d="M10.2 2.8h3.6v2.8h-3.6z"/><rect x="7" y="5.6" width="10" height="15.6" rx="3.2"/><path d="M7 10h10M7 13.8h10"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.2 14.2A8.4 8.4 0 1 1 9.8 3.8a6.6 6.6 0 0 0 10.4 10.4Z"/></symbol>
+  <symbol id="i-diaper" viewBox="0 0 24 24"><path d="M5 6.5h14v3.6c0 4.4-3.1 7.9-7 7.9s-7-3.5-7-7.9z"/><path d="M9.4 14.2c1.8 1.3 3.4 1.3 5.2 0"/></symbol>
+  <symbol id="i-ruler" viewBox="0 0 24 24"><rect x="8.2" y="2.8" width="7.6" height="18.4" rx="2.2"/><path d="M10.8 7h2.4M10.8 11h3.4M10.8 15h2.4"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><rect x="5" y="3.8" width="14" height="16.4" rx="3"/><path d="M8.8 9l1.6 1.6L13 8M8.8 14.6h6.4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M9.6 7V5.5A1.5 1.5 0 0 1 11.1 4h1.8a1.5 1.5 0 0 1 1.5 1.5V7"/><path d="M5 7h14"/><path d="M6.5 7l1.1 11.1q.1 1.3 1.4 1.3h6q1.3 0 1.4-1.3L17.5 7"/><path d="M10.2 10.6v5.2M13.8 10.6v5.2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 6.8"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h3.6l2-5.6 4 11.2 2.2-5.6H21"/></symbol>
+  <symbol id="i-pill" viewBox="0 0 24 24"><rect x="3.6" y="8.4" width="16.8" height="7.2" rx="3.6"/><path d="M12 8.4v7.2"/></symbol>
+  <symbol id="i-syringe" viewBox="0 0 24 24"><path d="M3.6 20.4l4.4-4.4"/><path d="M8 16l8-8"/><path d="M10 18l8-8"/><path d="M8 16l2 2M16 8l2 2"/><path d="M16.8 7.2L20 4"/><path d="M16.6 3.4l4 4"/><path d="M11.4 12.6l1.6 1.6M13.4 10.6l1.6 1.6"/></symbol>
+</svg>
+
+<script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>

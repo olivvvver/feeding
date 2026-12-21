@@ -1,0 +1,11 @@
+.git
+.venv
+data
+tests
+design
+docs
+__pycache__
+*.pyc
+.pytest_cache
+.workbuddy
+REQUIREMENTS.md

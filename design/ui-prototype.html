@@ -1,0 +1,2621 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>喂养本 · UI 原型</title>
+<style>
+/* ============================================================
+   喂养本 · 设计令牌（与 design-system.html 保持一致）
+   方向：夜灯下的纸账本 —— 暖纸底、墨褐字、松青主色，四类记录各有一个色。
+   ============================================================ */
+:root{
+  --bg:#F6F0E6; --surface:#FFFCF7; --surface-2:#EFE6D8;
+  --ink:#2A231D; --ink-2:#5A5148; --ink-3:#6E6459;
+  --line:#E2D7C6; --line-strong:#CFC2AE;
+  --primary:#1E5B50; --on-primary:#FFFDF8; --primary-soft:#DFEDE8;
+  --feed:#975810;  --on-feed:#FFFBF4;  --feed-soft:#F6E6CE;
+  --sleep:#3F4C8A; --on-sleep:#F8F8FF; --sleep-soft:#E4E7F5;
+  --diaper:#7A5130;--on-diaper:#FFFBF4;--diaper-soft:#EFE1D1;
+  --growth:#2F6B48;--on-growth:#F6FCF7; --growth-soft:#DCEBDF;
+  --vax:#2E6C7A;   --on-vax:#F6FCFD;    --vax-soft:#DCEBEF;
+  --med:#8A3B5C;   --on-med:#FFFAFC;    --med-soft:#F3E2EA;
+  --danger:#A33128; --on-danger:#FFFDF8; --danger-soft:#F6E0DC;
+  --stage:#E8E0D1; --stage-ink:#3B3025; --stage-ink-2:#6E6459; --stage-line:#CFC2AE;
+  --toast-bg:#2A231D; --toast-fg:#FBF6EC; --toast-act:#F2C078;
+  --dev-ring:#252019;
+  --shadow-1:0 1px 2px rgba(60,42,20,.07), 0 6px 18px -8px rgba(60,42,20,.16);
+  --shadow-2:0 18px 48px -14px rgba(40,28,12,.42);
+  --r-sm:10px; --r-md:16px; --r-lg:22px; --r-xl:26px;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+[data-theme="dark"]{
+  --bg:#13110E; --surface:#1E1A16; --surface-2:#2A241D;
+  --ink:#F4EDE1; --ink-2:#CDC2B3; --ink-3:#9F9486;
+  --line:#352E26; --line-strong:#4A4034;
+  --primary:#79C4B2; --on-primary:#08251F; --primary-soft:#1B3A34;
+  --feed:#E1A052;  --on-feed:#2A1904;  --feed-soft:#382915;
+  --sleep:#96A3E6; --on-sleep:#10163A; --sleep-soft:#232A4E;
+  --diaper:#C99B6C;--on-diaper:#241505;--diaper-soft:#33261A;
+  --growth:#84C69A;--on-growth:#0A2413; --growth-soft:#1D3327;
+  --vax:#8FD0DC;   --on-vax:#062026;    --vax-soft:#16343B;
+  --med:#E6A0C0;   --on-med:#2B0F1C;    --med-soft:#3A1F2D;
+  --danger:#F08A7E; --on-danger:#23110E; --danger-soft:#3C1E19;
+  --stage:#0C0A08; --stage-ink:#E9DFD1; --stage-ink-2:#9F9486; --stage-line:#4A4034;
+  --toast-bg:#F4EDE1; --toast-fg:#201A14; --toast-act:#8A4B12;
+  --dev-ring:#2B251E;
+  --shadow-1:0 1px 2px rgba(0,0,0,.4), 0 8px 20px -10px rgba(0,0,0,.55);
+  --shadow-2:0 20px 50px -14px rgba(0,0,0,.8);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  min-height:100vh; min-height:100dvh;
+  background:var(--stage); color:var(--stage-ink);
+  font-family:"PingFang SC","HarmonyOS Sans SC","MiSans","Noto Sans SC","Source Han Sans SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased;
+  display:flex; flex-direction:column; align-items:center;
+  gap:18px; padding:22px 16px 44px;
+  background-image:radial-gradient(color-mix(in srgb, var(--stage-line) 55%, transparent) 1px, transparent 1px);
+  background-size:22px 22px;
+}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,p{margin:0}
+ul{margin:0;padding:0;list-style:none}
+:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:6px}
+.ic{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* ---------- 桌面外框工具条 ---------- */
+.bar{width:100%;max-width:1180px;display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap}
+.bar-title{display:flex;align-items:baseline;gap:10px;font-weight:800;font-size:16px;letter-spacing:.02em}
+.bar-title em{font-style:normal;font-weight:500;font-size:12px;color:var(--stage-ink-2);letter-spacing:.06em}
+.bar-hint{font-size:12.5px;color:var(--stage-ink-2);flex:1;min-width:220px}
+.bar-actions{display:flex;gap:8px}
+.bar-btn{display:inline-flex;align-items:center;height:34px;padding:0 14px;border-radius:999px;border:1px solid var(--stage-line);color:var(--stage-ink);font-size:13px;font-weight:600;text-decoration:none;background:color-mix(in srgb, var(--surface) 40%, transparent)}
+.bar-btn:hover{border-color:var(--stage-ink-2)}
+
+/* ---------- 手机框 ---------- */
+.device{
+  width:390px; height:844px; position:relative; overflow:hidden;
+  border-radius:46px; background:var(--bg);
+  box-shadow:0 0 0 10px var(--dev-ring), 0 40px 80px -30px rgba(0,0,0,.55);
+  font-size:16px; color:var(--ink); line-height:1.45;
+  max-height:calc(100dvh - 120px);
+}
+@media (max-width:760px){
+  body{padding:0;gap:0}
+  .bar{display:none}
+  .device{width:100vw;height:100dvh;max-height:none;border-radius:0;box-shadow:none}
+}
+.app{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden}
+[hidden]{display:none !important}
+
+/* ---------- 登录 ---------- */
+.login{position:absolute;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column;justify-content:space-between;padding:64px 28px calc(34px + env(safe-area-inset-bottom));
+  background-image:radial-gradient(color-mix(in srgb, var(--line-strong) 55%, transparent) 1px, transparent 1px);background-size:22px 22px}
+.brand-top{display:flex;flex-direction:column;gap:14px}
+.brand-mark{width:68px;height:68px;border-radius:22px;background:var(--primary);color:var(--on-primary);display:grid;place-items:center;box-shadow:var(--shadow-1)}
+.brand-mark .ic{width:34px;height:34px;stroke-width:1.7}
+.login h1{font-size:32px;font-weight:800;letter-spacing:.02em;line-height:1.15}
+.login .lede{font-size:15px;color:var(--ink-2);margin-top:2px}
+.login form{display:flex;flex-direction:column;gap:10px}
+.login label{font-size:12.5px;color:var(--ink-3);letter-spacing:.08em}
+.login input{height:56px;border-radius:16px;border:1px solid var(--line-strong);background:var(--surface);padding:0 16px;font-size:19px;letter-spacing:.18em;color:var(--ink)}
+.login input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent)}
+.login .hint{font-size:12px;color:var(--ink-3);margin-top:6px;line-height:1.6}
+.login .hint b{color:var(--ink-2);font-weight:600}
+.login-mid{display:flex;flex-direction:column;align-items:center;gap:14px;color:var(--ink-3)}
+.lm-line{display:flex;gap:10px}
+.lm-ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;border:1px dashed var(--line-strong);background:color-mix(in srgb, var(--surface) 55%, transparent)}
+.lm-ic .ic{width:22px;height:22px}
+.lm-ic.feed{color:var(--feed)} .lm-ic.sleep{color:var(--sleep)} .lm-ic.diaper{color:var(--diaper)} .lm-ic.growth{color:var(--growth)}
+.login-mid p{font-size:12px;letter-spacing:.16em;margin:0}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:56px;border-radius:18px;font-size:17px;font-weight:700;letter-spacing:.02em;transition:transform .15s var(--ease), opacity .15s}
+.btn:active{transform:scale(.985)}
+.btn-primary{background:var(--primary);color:var(--on-primary)}
+.btn-danger{background:var(--danger);color:var(--on-danger)}
+.btn-feed{background:var(--feed);color:var(--on-feed)}
+.btn-sleep{background:var(--sleep);color:var(--on-sleep)}
+.btn-diaper{background:var(--diaper);color:var(--on-diaper)}
+.btn-growth{background:var(--growth);color:var(--on-growth)}
+.btn-danger-ghost{min-height:48px;font-size:15px;font-weight:600;color:var(--danger);background:transparent}
+.btn-text-danger{display:block;width:100%;text-align:center;padding:14px 0 4px;font-size:14.5px;font-weight:600;color:var(--danger)}
+.btn-text-danger.armed{background:var(--danger-soft);border-radius:12px;padding:14px 10px}
+
+/* ---------- 主框架 ---------- */
+.topbar{display:flex;align-items:flex-end;justify-content:space-between;padding:26px 20px 8px;flex:none}
+.top-left{min-width:0}
+.eyebrow{font-size:11.5px;letter-spacing:.1em;color:var(--ink-3);font-weight:600}
+.date-btn{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:999px;background:var(--surface-2);color:var(--ink-2);font-size:12px;font-weight:700;letter-spacing:.03em;margin:4px 0 0 -2px}
+.date-btn .caret{font-size:9px;color:var(--ink-3);margin-left:-1px}
+.age-line{display:flex;align-items:center;gap:4px;margin:0 0 1px;font-size:12.5px;font-weight:600;color:var(--ink-2);letter-spacing:.01em;min-height:20px}
+.age-line b{font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+.age-line::after{content:"›";color:var(--ink-3);font-weight:700;margin-left:1px}
+.age-line.unset{color:var(--primary)}
+.topbar h1{font-size:27px;font-weight:800;letter-spacing:.01em;line-height:1.2;margin-top:3px}
+.top-actions{display:flex;align-items:center;gap:8px;padding-bottom:2px}
+.who{display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 12px 0 6px;border-radius:999px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-1);font-size:14px;font-weight:600;color:var(--ink)}
+.who-dot{width:32px;height:32px;border-radius:50%;background:var(--primary-soft);color:var(--primary);display:grid;place-items:center;font-size:14px;font-weight:800}
+.who .caret{font-size:10px;color:var(--ink-3);margin-left:-2px}
+.icon-btn{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--ink-2);background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-1)}
+.icon-btn .ic{width:20px;height:20px}
+.icon-btn.plain{box-shadow:none;border:0;background:transparent}
+.pages{position:relative;flex:1;min-height:0}
+.page{position:absolute;inset:0;overflow-y:auto;padding:6px 20px 112px;display:none;scrollbar-width:none}
+.page::-webkit-scrollbar{display:none}
+.page.on{display:block}
+
+/* ---------- 状态卡（两行主信息 + 今日小计） ---------- */
+.status-card{margin-top:10px;background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow-1);padding:6px 16px 14px}
+.st-row{padding:11px 0 10px;border-bottom:1px solid var(--line)}
+.st-row + .st-row{border-bottom:0;padding-bottom:6px}
+.st-top{display:flex;align-items:center;gap:10px}
+.st-ic{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;flex:none}
+.st-ic .ic{width:19px;height:19px}
+.st-ic.feed{background:var(--feed-soft);color:var(--feed)}
+.st-ic.sleep{background:var(--sleep-soft);color:var(--sleep)}
+.st-label{flex:1;font-size:12px;font-weight:600;color:var(--ink-3);letter-spacing:.05em}
+.st-value{font-size:19px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:.01em;text-align:right;white-space:nowrap}
+.st-sub{display:block;margin:1px 0 0 44px;font-size:11.5px;color:var(--ink-3);line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-today{display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface-2);border-radius:14px;padding:10px 4px;margin-top:6px}
+.st-t{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0}
+.st-tl{font-size:11px;color:var(--ink-3);letter-spacing:.04em;white-space:nowrap}
+.st-tv{font-size:15px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.st-tv small{font-size:10.5px;font-weight:600;color:var(--ink-3)}
+.st-today.one{grid-template-columns:1fr;padding:10px 14px}
+.st-today.one .st-t{align-items:center;flex-direction:row;justify-content:space-between;gap:8px}
+.st-today.one .st-tv{font-size:14px}
+
+/* ---------- 大按钮区 ---------- */
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.act{min-height:106px;border-radius:22px;padding:16px 16px 15px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left;position:relative;transition:transform .15s var(--ease)}
+.act:active{transform:scale(.98)}
+.act .ic{width:30px;height:30px;stroke-width:1.7}
+.act-l{font-size:21px;font-weight:800;display:block;letter-spacing:.01em;line-height:1.25;font-variant-numeric:tabular-nums}
+.act-s{font-size:12.5px;opacity:.88;display:block;margin-top:2px}
+.act-feed{background:var(--feed);color:var(--on-feed);box-shadow:0 14px 26px -18px var(--feed)}
+.act-sleep{background:var(--sleep);color:var(--on-sleep);box-shadow:0 14px 26px -18px var(--sleep)}
+.act-sleep.is-sleeping{outline:3px solid var(--sleep);outline-offset:3px}
+.diaper-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
+.act-sm{height:56px;border-radius:16px;background:var(--diaper-soft);color:var(--diaper);font-size:16.5px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;transition:transform .15s var(--ease)}
+.act-sm:active{transform:scale(.97)}
+.act-sm .ic{width:19px;height:19px}
+
+/* ---------- 区块标题 ---------- */
+.sec-head{display:flex;align-items:center;justify-content:space-between;margin:26px 0 4px}
+.sec-head h2{font-size:15px;font-weight:800;letter-spacing:.04em}
+.sec-head .count{font-size:12px;color:var(--ink-3);font-weight:500;margin-left:6px}
+.ghost-chip{display:inline-flex;align-items:center;gap:4px;height:38px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:600;color:var(--primary);background:var(--primary-soft);margin-right:-4px}
+.ghost-chip .ic{width:15px;height:15px;stroke-width:2.2}
+
+/* ---------- 时间线 ---------- */
+.tl-row{display:grid;grid-template-columns:44px 36px 1fr 16px;align-items:center;gap:8px;width:100%;padding:11px 2px;text-align:left;border-bottom:1px solid var(--line)}
+.tl-row.static{cursor:default}
+.tl-time{font-size:13px;font-weight:600;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.tl-ic{width:34px;height:34px;border-radius:12px;display:grid;place-items:center}
+.tl-ic .ic{width:19px;height:19px}
+.tl-ic.feed{background:var(--feed-soft);color:var(--feed)}
+.tl-ic.sleep{background:var(--sleep-soft);color:var(--sleep)}
+.tl-ic.diaper{background:var(--diaper-soft);color:var(--diaper)}
+.tl-ic.growth{background:var(--growth-soft);color:var(--growth)}
+.tl-title{font-size:16px;font-weight:600;color:var(--ink);display:block;line-height:1.35}
+.tl-sub{font-size:12px;color:var(--ink-3);display:block;margin-top:1px;line-height:1.45}
+.tl-chev{color:var(--line-strong);display:grid;place-items:center}
+.tl-chev .ic{width:16px;height:16px}
+.tl-ongoing .tl-title{color:var(--sleep)}
+.tl-ongoing .tl-ic{background:var(--sleep-soft);color:var(--sleep)}
+.tl-empty{padding:26px 6px;color:var(--ink-3);font-size:13.5px;text-align:center}
+
+/* ---------- 底部 Tab ---------- */
+.tabbar{position:absolute;left:0;right:0;bottom:0;z-index:20;display:flex;background:var(--surface);border-top:1px solid var(--line);padding:6px 14px calc(8px + env(safe-area-inset-bottom))}
+.tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0 4px;min-height:52px;font-size:11.5px;font-weight:600;color:var(--ink-3);letter-spacing:.04em}
+.tabbar button.on{color:var(--primary)}
+.tabbar .ic{width:23px;height:23px}
+
+/* ---------- 清单 ---------- */
+.chips{display:flex;gap:8px;overflow-x:auto;margin:10px -20px 0;padding:2px 20px 4px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.lchip{flex:none;display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 14px;border-radius:999px;font-size:13.5px;font-weight:600;color:var(--ink-2);background:var(--surface);border:1px solid var(--line)}
+.lchip small{font-size:11.5px;color:var(--ink-3);font-weight:600;font-variant-numeric:tabular-nums}
+.lchip.on{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.lchip.on small{color:color-mix(in srgb, var(--on-primary) 78%, transparent)}
+.lchip.new{border-style:dashed;color:var(--ink-3);gap:3px}
+.lchip.new .ic{width:15px;height:15px}
+.progress{margin-top:14px;display:flex;align-items:center;gap:12px}
+.pbar{flex:1;height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden}
+.pbar i{display:block;height:100%;border-radius:99px;background:var(--primary);transition:width .3s var(--ease)}
+.progress span{font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.progress b{color:var(--ink);font-weight:700}
+.list-del{width:38px;height:38px;margin:-4px -9px -4px 0;border-radius:12px;display:grid;place-items:center;color:var(--ink-3);flex:none}
+.list-del .ic{width:18px;height:18px}
+.list-del:active{background:var(--danger-soft);color:var(--danger)}
+.del-list-text{font-size:14px;color:var(--ink-2);line-height:1.75}
+.todo{display:flex;align-items:flex-start;gap:6px;padding:4px 0;border-bottom:1px solid var(--line)}
+.check{width:44px;height:44px;margin:-4px 0 -4px -9px;display:grid;place-items:center;flex:none}
+.check i{width:26px;height:26px;border-radius:9px;border:2px solid var(--line-strong);display:grid;place-items:center;color:transparent;transition:all .15s var(--ease);background:var(--surface)}
+.check .ic{width:16px;height:16px;stroke-width:2.6}
+.todo.done .check i{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.todo-body{flex:1;min-width:0;text-align:left;padding:10px 0 11px;display:flex;flex-direction:column;gap:2px}
+.todo-title{font-size:16px;font-weight:600;color:var(--ink);line-height:1.4}
+.qty{display:inline-block;margin-left:4px;padding:1px 7px;border-radius:8px;background:var(--surface-2);color:var(--ink-2);font-size:12px;font-weight:600;vertical-align:1px}
+.todo-meta{font-size:12px;color:var(--ink-3);line-height:1.45}
+.todo.done .todo-title{color:var(--ink-3);font-weight:500;text-decoration:line-through;text-decoration-color:var(--line-strong)}
+.todo.done .qty{background:transparent;border:1px solid var(--line);color:var(--ink-3);text-decoration:none}
+.add-row{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:54px;margin-top:12px;border-radius:16px;border:1px dashed var(--line-strong);color:var(--ink-2);font-size:14.5px;font-weight:600}
+.add-row .ic{width:18px;height:18px}
+
+/* ---------- 成长 ---------- */
+.gl-card{margin-top:10px;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:16px 18px 18px;box-shadow:var(--shadow-1)}
+.gl-meta{font-size:12px;color:var(--ink-3);letter-spacing:.03em;display:flex;justify-content:space-between;gap:8px}
+.gl-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+.gl-item{display:flex;flex-direction:column;gap:1px}
+.gl-l{font-size:11.5px;color:var(--ink-3);letter-spacing:.05em}
+.gl-v{font-size:24px;font-weight:800;color:var(--growth);font-variant-numeric:tabular-nums;line-height:1.2}
+.gl-v small{font-size:12px;font-weight:600;color:var(--ink-3);margin-left:2px}
+.chart-card{margin-top:12px;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:14px 14px 8px;box-shadow:var(--shadow-1)}
+.seg{display:flex;background:var(--surface-2);border-radius:13px;padding:3px;gap:3px}
+.seg button{flex:1;height:40px;border-radius:10px;font-size:14.5px;font-weight:600;color:var(--ink-2);transition:all .15s var(--ease)}
+.seg button.on{background:var(--surface);color:var(--ink);box-shadow:var(--shadow-1)}
+.seg.seg-three button{font-size:13.5px;height:42px}
+.seg.seg-sm{margin-bottom:8px}
+.seg.seg-sm button{height:36px;font-size:13.5px}
+#growthChart{display:block;width:100%;height:auto;margin-top:4px}
+.ch-grid{stroke:var(--line);stroke-width:1;stroke-dasharray:3 5}
+.ch-axis{stroke:var(--line-strong);stroke-width:1}
+.ch-lab{fill:var(--ink-3);font-size:10.5px;font-family:inherit;font-variant-numeric:tabular-nums}
+.ch-area{fill:var(--growth-soft);opacity:.75}
+.ch-line{fill:none;stroke:var(--growth);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.ch-dot{fill:var(--surface);stroke:var(--growth);stroke-width:2.2}
+.ch-dot.last{fill:var(--growth)}
+.ch-val{fill:var(--ink);font-size:12px;font-weight:800;font-family:inherit}
+.ch-empty{fill:var(--ink-3);font-size:12.5px;font-family:inherit}
+.gr-row{display:flex;align-items:center;gap:12px;width:100%;padding:13px 2px;border-bottom:1px solid var(--line);text-align:left}
+.gr-date{width:62px;flex:none;font-size:13px;font-weight:700;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.gr-vals{flex:1;font-size:13.5px;color:var(--ink);line-height:1.5}
+.gr-vals small{display:block;font-size:11.5px;color:var(--ink-3)}
+
+/* ---------- 健康页：生长 / 疫苗 / 用药 子视图 ---------- */
+.hseg{margin-top:10px;display:flex;background:var(--surface-2);border-radius:14px;padding:4px;gap:4px}
+.hseg button{flex:1;height:44px;border-radius:11px;font-size:15px;font-weight:700;color:var(--ink-2);display:flex;align-items:center;justify-content:center;gap:5px}
+.hseg button .ic{width:17px;height:17px}
+.hseg button.on{background:var(--surface);color:var(--ink);box-shadow:var(--shadow-1)}
+.hview{display:none}
+.hview.on{display:block}
+
+/* ---------- 首页提醒条 ---------- */
+.home-rem{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.rem-card{display:flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:8px 10px 8px 12px;box-shadow:var(--shadow-1)}
+.rem-card.warn{border-color:color-mix(in srgb, var(--danger) 38%, var(--line))}
+.rem-main{flex:1;min-width:0;display:flex;align-items:center;gap:10px;text-align:left;padding:3px 0}
+.rem-ic{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;flex:none}
+.rem-ic .ic{width:19px;height:19px}
+.rem-ic.med{background:var(--med-soft);color:var(--med)}
+.rem-ic.vax{background:var(--vax-soft);color:var(--vax)}
+.rem-t{display:block;font-size:14.5px;font-weight:700;color:var(--ink);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rem-d{display:block;font-size:11.5px;color:var(--ink-3);line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rem-card.warn .rem-d{color:var(--danger);font-weight:600}
+.rem-act{flex:none;height:40px;padding:0 14px;border-radius:12px;font-size:13.5px;font-weight:700;background:var(--med);color:var(--on-med)}
+.rem-act.vax{background:var(--vax);color:var(--on-vax)}
+
+/* ---------- 历史日期浏览条 ---------- */
+.hist-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:10px;background:var(--primary-soft);border-radius:14px;padding:5px}
+.hist-nav{display:inline-flex;align-items:center;gap:3px;height:36px;padding:0 10px;border-radius:10px;font-size:12.5px;font-weight:700;color:var(--primary)}
+.hist-nav .ic{width:13px;height:13px;stroke-width:2.4}
+.hist-nav.prev .ic{transform:rotate(180deg)}
+.hist-nav:disabled{opacity:.35}
+.hist-today{height:36px;padding:0 14px;border-radius:10px;background:var(--surface);color:var(--primary);font-size:13px;font-weight:800;box-shadow:var(--shadow-1)}
+
+/* ---------- 疫苗 ---------- */
+.vx-head{display:flex;align-items:center;gap:12px;margin-top:10px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:12px 12px 12px 14px;box-shadow:var(--shadow-1)}
+.vx-head-ic{width:38px;height:38px;border-radius:13px;background:var(--vax-soft);color:var(--vax);display:grid;place-items:center;flex:none}
+.vx-head-ic .ic{width:21px;height:21px}
+.vx-head-main{flex:1;min-width:0}
+.vx-birth{display:block;font-size:15px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+.vx-birth small{font-size:12px;font-weight:600;color:var(--ink-3);margin-left:5px}
+.vx-note{display:block;font-size:11.5px;color:var(--ink-3);line-height:1.45;margin-top:1px}
+.vx-row{display:grid;grid-template-columns:46px 1fr auto;align-items:center;gap:10px;width:100%;padding:11px 2px;border-bottom:1px solid var(--line);text-align:left}
+.vx-age{font-size:11.5px;font-weight:700;color:var(--ink-2);background:var(--surface-2);border-radius:8px;padding:4px 0;text-align:center;white-space:nowrap}
+.vx-name{display:flex;align-items:center;gap:6px;font-size:15.5px;font-weight:600;color:var(--ink);line-height:1.4}
+.vx-dose{font-size:11.5px;font-weight:700;color:var(--ink-3);background:var(--surface-2);border-radius:7px;padding:1px 6px;white-space:nowrap}
+.vx-sub{display:block;font-size:11.5px;color:var(--ink-3);line-height:1.45;margin-top:1px}
+.vx-st{font-size:11.5px;font-weight:700;border-radius:999px;padding:4px 9px;white-space:nowrap;color:var(--ink-3);background:var(--surface-2)}
+.vx-st.done{color:var(--vax);background:var(--vax-soft)}
+.vx-st.due{color:var(--on-vax);background:var(--vax)}
+.vx-st.soon{color:var(--vax);background:var(--vax-soft)}
+.vx-st.over{color:var(--danger);background:var(--danger-soft)}
+.vx-row.is-done .vx-name{color:var(--ink-2)}
+.vx-row.is-done .vx-age{color:var(--ink-3)}
+
+/* ---------- 用药 ---------- */
+.mr-card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:12px 14px;box-shadow:var(--shadow-1);margin-top:10px}
+.mr-top{display:flex;align-items:center;gap:10px}
+.mr-ic{width:36px;height:36px;border-radius:12px;background:var(--med-soft);color:var(--med);display:grid;place-items:center;flex:none}
+.mr-ic .ic{width:20px;height:20px}
+.mr-name{flex:1;min-width:0;font-size:15.5px;font-weight:700;color:var(--ink);line-height:1.35}
+.mr-name small{display:block;font-size:11.5px;font-weight:500;color:var(--ink-3);margin-top:2px;line-height:1.45}
+.mr-acts{display:flex;gap:8px;margin-top:10px}
+.mr-acts button{flex:1;height:44px;border-radius:13px;font-size:14.5px;font-weight:700}
+.mr-acts .take{background:var(--med);color:var(--on-med)}
+.mr-acts .skip{background:var(--med-soft);color:var(--med)}
+.mr-acts .stop{background:var(--surface-2);color:var(--ink-2)}
+.empty-note{border:1px dashed var(--line-strong);border-radius:16px;padding:16px 14px;text-align:center;color:var(--ink-3);font-size:13px;margin-top:10px;line-height:1.6}
+.btn-med{background:var(--med);color:var(--on-med)}
+.btn-vax{background:var(--vax);color:var(--on-vax)}
+.tl-ic.med{background:var(--med-soft);color:var(--med)}
+.tl-ic.vax{background:var(--vax-soft);color:var(--vax)}
+.med-quick{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 6px}
+.med-quick .pill{height:36px;padding:0 13px;font-size:13px}
+.med-rem-box{margin-top:12px;padding:12px 14px;border-radius:16px;background:var(--surface-2)}
+.med-rem-cap{display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:700;color:var(--ink)}
+.med-rem-cap small{font-size:11.5px;font-weight:500;color:var(--ink-3);margin-left:6px}
+.med-rem-opts{padding-top:10px}
+.toggle{position:relative;width:50px;height:30px;border-radius:999px;background:var(--line-strong);transition:background .2s var(--ease);flex:none}
+.toggle::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--surface);box-shadow:var(--shadow-1);transition:transform .2s var(--ease)}
+.toggle.on{background:var(--med)}
+.toggle.on::after{transform:translateX(20px)}
+
+/* ---------- 底部弹层 ---------- */
+.sheet-root{position:absolute;inset:0;z-index:60;display:flex;flex-direction:column;justify-content:flex-end}
+.backdrop{position:absolute;inset:0;background:rgba(20,14,8,.48);opacity:0;transition:opacity .25s var(--ease)}
+.sheet-root.open .backdrop{opacity:1}
+.sheet{position:relative;background:var(--surface);border-radius:26px 26px 0 0;padding:10px 20px calc(22px + env(safe-area-inset-bottom));max-height:90%;overflow-y:auto;transform:translateY(100%);transition:transform .34s var(--ease);box-shadow:0 -14px 44px -16px rgba(0,0,0,.4);scrollbar-width:none}
+.sheet::-webkit-scrollbar{display:none}
+.sheet-root.open .sheet{transform:translateY(0)}
+.sheet::before{content:"";display:block;width:38px;height:4px;border-radius:99px;background:var(--line-strong);margin:0 auto 12px}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.sheet-head h3{font-size:19px;font-weight:800;letter-spacing:.01em}
+.sheet-head .icon-btn{box-shadow:none;border:0;background:var(--surface-2)}
+.sheet .seg{margin-bottom:14px}
+.amount{display:flex;align-items:center;justify-content:center;gap:20px;padding:4px 0 6px}
+.step-btn{width:56px;height:56px;border-radius:18px;background:var(--surface-2);color:var(--ink);font-size:24px;font-weight:600;display:grid;place-items:center}
+.step-btn:active{transform:scale(.95)}
+.amt-val{display:flex;align-items:baseline;gap:4px;min-width:120px;justify-content:center}
+.amt-val span{font-size:42px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.01em}
+.amt-val small{font-size:15px;font-weight:700;color:var(--ink-3)}
+.pill-row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 4px}
+.pill{height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-size:14px;font-weight:600;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.pill.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.field-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);min-height:54px}
+.f-label{width:46px;flex:none;font-size:13px;color:var(--ink-3);letter-spacing:.04em}
+.field-row input{flex:1;min-width:0;border:0;background:transparent;font-size:17px;color:var(--ink);padding:8px 0;text-align:right}
+.field-row input:focus{outline:none}
+.field-row input::placeholder{color:var(--ink-3);opacity:.75}
+
+/* ---------- 自研时间选择器（时间行 + 滚轮面板） ---------- */
+.time-row{border-bottom:1px solid var(--line)}
+.time-field{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;text-align:left}
+.time-val{margin-left:auto;font-size:17px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.time-caret{font-size:10px;color:var(--ink-3);margin-left:2px;transition:transform .2s var(--ease)}
+.time-field.open .time-caret{transform:rotate(180deg)}
+.time-pick{padding:4px 0 14px}
+.tp-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.seg.tp-day{display:inline-flex;width:auto;background:var(--surface-2);border-radius:11px;padding:3px;gap:3px}
+.tp-day button{flex:none;height:34px;padding:0 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--ink-2);background:transparent;box-shadow:none}
+.tp-day button.on{background:var(--surface);color:var(--ink);box-shadow:var(--shadow-1)}
+.tp-done{height:34px;padding:0 14px;border-radius:999px;font-size:13px;font-weight:700;color:var(--primary);background:var(--primary-soft)}
+.tp-quick{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.tp-quick .pill{height:36px;padding:0 13px;font-size:13px}
+.wheel-wrap{position:relative;display:flex;align-items:center;justify-content:center;gap:4px;height:200px;background:var(--surface-2);border-radius:16px;overflow:hidden}
+.wheel-band{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:calc(100% - 20px);height:40px;border-radius:12px;background:var(--surface);box-shadow:var(--shadow-1);pointer-events:none}
+.wheel{position:relative;z-index:1;width:92px;height:200px;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none;mask-image:linear-gradient(to bottom,transparent 0,#000 24%,#000 76%,transparent 100%);-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 24%,#000 76%,transparent 100%)}
+.wheel::-webkit-scrollbar{display:none}
+.wheel::before,.wheel::after{content:"";display:block;height:80px}
+.wheel-item{height:40px;display:flex;align-items:center;justify-content:center;scroll-snap-align:center;font-size:19px;font-weight:600;color:var(--ink-3);font-variant-numeric:tabular-nums;cursor:pointer;transition:font-size .12s var(--ease), color .12s var(--ease)}
+.wheel-item.on{font-size:24px;font-weight:800;color:var(--ink)}
+.wheel-colon{position:relative;z-index:1;font-size:22px;font-weight:800;color:var(--ink-3);padding-bottom:2px}
+/* 日期选择器：同一套滚轮，三列 年 / 月 / 日 */
+.date-pick{padding:4px 0 14px}
+.dp-quick{display:flex;gap:8px;flex-wrap:wrap;margin:0}
+.dp-quick .pill{height:36px;padding:0 13px;font-size:13px}
+.tp-top .tp-done{margin-left:auto}
+.dp-wrap{gap:0}
+.dp-w-y{width:86px}
+.dp-w-m,.dp-w-d{width:56px}
+.wheel-colon.wc-unit{font-size:13px;font-weight:700;color:var(--ink-3);padding:0 2px;align-self:center}
+
+/* ---------- 补录选择行 ---------- */
+.bf-row{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:8px 2px;border-bottom:1px solid var(--line);text-align:left}
+.bf-row:last-of-type{border-bottom:0;margin-bottom:4px}
+.bf-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.bf-t{font-size:16px;font-weight:700;color:var(--ink)}
+.bf-d{font-size:12px;color:var(--ink-3);line-height:1.45}
+.opt-block{margin-top:6px;padding-top:4px}
+.opt-title{font-size:12px;color:var(--ink-3);letter-spacing:.06em;margin:8px 0 2px}
+.opt-row{display:flex;align-items:center;gap:10px;padding:2px 0}
+.opt-row .o-label{width:46px;flex:none;font-size:13px;color:var(--ink-3)}
+.opt-row .pill-row{margin:0;flex:1}
+.opt-row .pill{height:36px;padding:0 13px;font-size:13px}
+.sheet .btn{margin-top:18px}
+.sheet-meta{margin-top:14px;text-align:center;font-size:12px;color:var(--ink-3)}
+.radio-row{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:0 4px;border-bottom:1px solid var(--line);text-align:left;font-size:16px;font-weight:600}
+.radio-row .dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--line-strong);display:grid;place-items:center;flex:none;color:transparent}
+.radio-row.on .dot{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.radio-row .dot .ic{width:13px;height:13px;stroke-width:3}
+.radio-row small{margin-left:auto;font-size:12px;color:var(--ink-3);font-weight:500}
+.inline-add{display:flex;align-items:center;gap:8px;margin-top:14px}
+.inline-add input{flex:1;height:50px;border-radius:14px;border:1px solid var(--line-strong);background:var(--bg);padding:0 14px;font-size:16px}
+.inline-add input:focus{outline:none;border-color:var(--primary)}
+.inline-add button{height:50px;padding:0 18px;border-radius:14px;background:var(--primary);color:var(--on-primary);font-size:14.5px;font-weight:700}
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:56px;padding:10px 2px;border-bottom:1px solid var(--line);text-align:left}
+.set-row .s-t{font-size:15.5px;font-weight:600;color:var(--ink);display:block}
+.set-row .s-d{font-size:12px;color:var(--ink-3);display:block;margin-top:1px;line-height:1.5}
+.set-row .s-go{color:var(--ink-3);flex:none;display:flex;align-items:center;gap:6px;font-size:13px}
+.set-row .s-go .ic{width:16px;height:16px}
+.set-actions{display:flex;gap:10px;margin-top:8px}
+.set-actions .btn{min-height:48px;font-size:14.5px;border-radius:14px;background:var(--surface-2);color:var(--ink);font-weight:700}
+.set-note{font-size:12px;color:var(--ink-3);margin-top:8px;line-height:1.6}
+
+/* ---------- Toast ---------- */
+.toast{position:absolute;left:16px;right:16px;bottom:86px;z-index:70;display:flex;align-items:center;gap:12px;padding:13px 16px;border-radius:16px;background:var(--toast-bg);color:var(--toast-fg);box-shadow:var(--shadow-2);opacity:0;transform:translateY(14px);pointer-events:none;transition:all .25s var(--ease)}
+.toast.show{opacity:1;transform:none;pointer-events:auto}
+.toast span{flex:1;font-size:14.5px;font-weight:600}
+.toast button{flex:none;padding:6px 10px;border-radius:10px;font-size:14.5px;font-weight:800;color:var(--toast-act);background:color-mix(in srgb, var(--toast-fg) 10%, transparent)}
+
+@media (prefers-reduced-motion:reduce){
+  *{transition-duration:.01ms !important;animation-duration:.01ms !important}
+}
+</style>
+</head>
+<body>
+
+<!-- 图标雪碧图 -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-bottle" viewBox="0 0 24 24"><path d="M10.2 2.8h3.6v2.8h-3.6z"/><rect x="7" y="5.6" width="10" height="15.6" rx="3.2"/><path d="M7 10h10M7 13.8h10"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.2 14.2A8.4 8.4 0 1 1 9.8 3.8a6.6 6.6 0 0 0 10.4 10.4Z"/></symbol>
+  <symbol id="i-diaper" viewBox="0 0 24 24"><path d="M5 6.5h14v3.6c0 4.4-3.1 7.9-7 7.9s-7-3.5-7-7.9z"/><path d="M9.4 14.2c1.8 1.3 3.4 1.3 5.2 0"/></symbol>
+  <symbol id="i-ruler" viewBox="0 0 24 24"><rect x="8.2" y="2.8" width="7.6" height="18.4" rx="2.2"/><path d="M10.8 7h2.4M10.8 11h3.4M10.8 15h2.4"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><rect x="5" y="3.8" width="14" height="16.4" rx="3"/><path d="M8.8 9l1.6 1.6L13 8M8.8 14.6h6.4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.8h5V7M6.6 7l.9 12.2h9L17.4 7M10 11v5M14 11v5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 6.8"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.4" r="3.6"/><path d="M5 19.4c.8-3.3 3.6-5 7-5s6.2 1.7 7 5"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h3.6l2-5.6 4 11.2 2.2-5.6H21"/></symbol>
+  <symbol id="i-pill" viewBox="0 0 24 24"><rect x="3.6" y="8.4" width="16.8" height="7.2" rx="3.6"/><path d="M12 8.4v7.2"/></symbol>
+  <symbol id="i-syringe" viewBox="0 0 24 24"><path d="M3.6 20.4l4.4-4.4"/><path d="M8 16l8-8"/><path d="M10 18l8-8"/><path d="M8 16l2 2M16 8l2 2"/><path d="M16.8 7.2L20 4"/><path d="M16.6 3.4l4 4"/><path d="M11.4 12.6l1.6 1.6M13.4 10.6l1.6 1.6"/></symbol>
+</svg>
+
+<!-- 桌面工具条 -->
+<div class="bar">
+  <div class="bar-title"><span>喂养本 · UI 原型</span><em>v1 · 2026-12-21</em></div>
+  <div class="bar-hint">在手机屏里直接点按体验：喂奶 / 睡眠 / 排泄 / 清单 / 疫苗 / 用药 / 提醒 · 记错可撤销</div>
+  <div class="bar-actions">
+    <a class="bar-btn" href="design-system.html">设计规范</a>
+    <button class="bar-btn" id="themeBtn" type="button">深色模式</button>
+  </div>
+</div>
+
+<div class="device" id="device">
+  <div class="app" id="app">
+
+    <!-- 登录 -->
+    <section class="login" id="loginScreen">
+      <div class="brand-top">
+        <div class="brand-mark" aria-hidden="true"><svg class="ic"><use href="#i-bottle"/></svg></div>
+        <div>
+          <h1>喂养本</h1>
+          <p class="lede">给一家人用的宝宝记录</p>
+        </div>
+      </div>
+      <div class="login-mid" aria-hidden="true">
+        <div class="lm-line">
+          <span class="lm-ic feed"><svg class="ic"><use href="#i-bottle"/></svg></span>
+          <span class="lm-ic sleep"><svg class="ic"><use href="#i-moon"/></svg></span>
+          <span class="lm-ic diaper"><svg class="ic"><use href="#i-diaper"/></svg></span>
+          <span class="lm-ic growth"><svg class="ic"><use href="#i-ruler"/></svg></span>
+        </div>
+        <p>喂奶 · 睡眠 · 尿布 · 成长 · 疫苗 · 用药</p>
+      </div>
+      <form id="loginForm">
+        <label for="passInput">家庭口令</label>
+        <input id="passInput" type="password" inputmode="numeric" autocomplete="off" placeholder="••••••">
+        <button class="btn btn-primary" type="submit" style="margin-top:8px">进入</button>
+        <p class="hint">口令问家里管的人要，登录一次这台手机就记住了。<br><b>原型演示：随便输或直接点「进入」都可以。</b></p>
+      </form>
+    </section>
+
+    <!-- 主应用 -->
+    <div class="app-main" id="appMain" hidden style="display:flex;flex-direction:column;height:100%">
+      <header class="topbar">
+        <div class="top-left">
+          <div class="eyebrow" id="topEyebrow"></div>
+          <button class="age-line" id="ageLine" type="button" aria-label="宝宝出生日期"></button>
+          <h1 id="topTitle">今天</h1>
+          <button class="date-btn" id="dateBtn" type="button" aria-label="选择日期查看历史记录"><span id="dateBtnText"></span><span class="caret">▾</span></button>
+        </div>
+        <div class="top-actions">
+          <button class="who" id="caregiverBtn" type="button" aria-label="切换记录人">
+            <span class="who-dot" id="whoDot">爸</span><span id="whoName">爸爸</span><span class="caret">▾</span>
+          </button>
+          <button class="icon-btn" id="settingsBtn" type="button" aria-label="设置"><svg class="ic"><use href="#i-gear"/></svg></button>
+        </div>
+      </header>
+
+      <main class="pages">
+        <!-- 记录 -->
+        <section class="page on" id="page-record" aria-label="记录">
+          <div class="hist-bar" id="histBar" hidden>
+            <button class="hist-nav prev" id="histPrev" type="button"><svg class="ic"><use href="#i-chev"/></svg>前一天</button>
+            <button class="hist-today" id="histToday" type="button">回到今天</button>
+            <button class="hist-nav next" id="histNext" type="button">后一天<svg class="ic"><use href="#i-chev"/></svg></button>
+          </div>
+          <div class="home-rem" id="homeRem" hidden></div>
+          <div class="status-card" id="statusCard"></div>
+
+          <div class="actions">
+            <button class="act act-feed" id="btnFeed" type="button">
+              <svg class="ic"><use href="#i-bottle"/></svg>
+              <span><span class="act-l">喂奶</span><span class="act-s">母乳 · 奶粉</span></span>
+            </button>
+            <button class="act act-sleep" id="btnSleep" type="button">
+              <svg class="ic"><use href="#i-moon"/></svg>
+              <span><span class="act-l" id="sleepLabel">开始睡眠</span><span class="act-s" id="sleepSub">点一下开始计时</span></span>
+            </button>
+          </div>
+          <div class="diaper-row" role="group" aria-label="快速记录排泄">
+            <button class="act-sm" data-diaper="poop" type="button">大便</button>
+            <button class="act-sm" data-diaper="piss" type="button">小便</button>
+            <button class="act-sm" data-diaper="both" type="button">都有</button>
+          </div>
+
+          <div class="sec-head">
+            <h2><span id="tlTitle">今日时间线</span><span class="count" id="tlCount"></span></h2>
+            <button class="ghost-chip" id="btnBackfill" type="button"><svg class="ic"><use href="#i-plus"/></svg>补录</button>
+          </div>
+          <ul class="tl" id="timeline"></ul>
+        </section>
+
+        <!-- 清单 -->
+        <section class="page" id="page-lists" aria-label="清单">
+          <div class="chips" id="listChips"></div>
+          <div class="progress">
+            <div class="pbar"><i id="pbarFill" style="width:0%"></i></div>
+            <span id="pbarText"></span>
+            <button type="button" class="list-del" id="btnDeleteList" aria-label="删除这份清单" title="删除这份清单"><svg class="ic"><use href="#i-trash"/></svg></button>
+          </div>
+          <ul id="todoList" style="margin-top:8px"></ul>
+          <button class="add-row" id="btnAddItem" type="button"><svg class="ic"><use href="#i-plus"/></svg>添加条目</button>
+        </section>
+
+        <!-- 健康：生长 / 疫苗 / 用药 -->
+        <section class="page" id="page-growth" aria-label="健康">
+          <div class="hseg" id="healthSeg" role="tablist" aria-label="健康分区">
+            <button type="button" data-hv="growth" class="on" role="tab">生长</button>
+            <button type="button" data-hv="vax" role="tab">疫苗</button>
+            <button type="button" data-hv="med" role="tab">用药</button>
+          </div>
+
+          <div class="hview on" id="view-growth">
+            <div class="gl-card" id="growthLatest"></div>
+            <div class="chart-card">
+              <div class="seg seg-sm" id="chartSeg" role="tablist" aria-label="切换曲线指标"></div>
+              <svg id="growthChart" viewBox="0 0 320 168" role="img" aria-label="成长曲线"></svg>
+            </div>
+            <div class="sec-head">
+              <h2>测量记录<span class="count" id="grCount"></span></h2>
+              <button class="ghost-chip" id="btnAddGrowth" type="button"><svg class="ic"><use href="#i-plus"/></svg>记录测量</button>
+            </div>
+            <ul id="growthList"></ul>
+          </div>
+
+          <div class="hview" id="view-vax">
+            <div class="vx-head" id="vaxHead"></div>
+            <ul id="vaxList" style="margin-top:6px"></ul>
+            <button class="add-row" id="btnAddVax" type="button"><svg class="ic"><use href="#i-plus"/></svg>添加疫苗记录（自费 / 其他）</button>
+          </div>
+
+          <div class="hview" id="view-med">
+            <div class="sec-head" style="margin-top:18px"><h2>用药提醒</h2></div>
+            <div id="medReminders"></div>
+            <button class="btn btn-med" id="btnAddMed" type="button" style="margin-top:12px">＋ 记录用药</button>
+            <div class="sec-head">
+              <h2>用药记录<span class="count" id="medCount"></span></h2>
+            </div>
+            <ul id="medList"></ul>
+          </div>
+        </section>
+      </main>
+
+      <nav class="tabbar" aria-label="主导航">
+        <button class="on" data-tab="record" type="button"><svg class="ic"><use href="#i-bottle"/></svg>记录</button>
+        <button data-tab="lists" type="button"><svg class="ic"><use href="#i-list"/></svg>清单</button>
+        <button data-tab="growth" type="button"><svg class="ic"><use href="#i-pulse"/></svg>健康</button>
+      </nav>
+    </div>
+
+    <!-- 底部弹层 -->
+    <div class="sheet-root" id="sheetRoot" hidden>
+      <div class="backdrop" id="backdrop"></div>
+      <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+    </div>
+
+    <!-- Toast -->
+    <div class="toast" id="toast" role="status" aria-live="polite">
+      <span id="toastMsg"></span>
+      <button id="toastAct" type="button" hidden>撤销</button>
+    </div>
+
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   喂养本 · 交互原型脚本
+   纯前端演示，无后端；所有数据存在内存里，刷新即恢复初始演示数据。
+   ============================================================ */
+'use strict';
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const ic = (name) => `<svg class="ic" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const esc = (s = '') => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const NOW = new Date();
+const ago = (m) => new Date(NOW.getTime() - m * 60000);
+const pad = (n) => String(n).padStart(2, '0');
+const hhmm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const sameDay = (a, b) => dateKey(a) === dateKey(b);
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+const startOfDay = (d = new Date()) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+const dayAt = (offsetDays, h, m) => { const d = startOfDay(); d.setDate(d.getDate() + offsetDays); d.setHours(h, m, 0, 0); return d; };
+const fmtFullDate = (s) => { const p = String(s).split('-'); return `${Number(p[0])}年${Number(p[1])}月${Number(p[2])}日`; };
+
+const durText = (ms) => {
+  const m = Math.max(1, Math.round(ms / 60000));
+  if (m < 60) return `${m} 分钟`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return r ? `${h} 小时 ${r} 分` : `${h} 小时`;
+};
+const relText = (d) => {
+  const diff = Date.now() - d;
+  if (diff < 60000) return '刚刚';
+  const m = Math.round(diff / 60000);
+  if (m < 60) return `${m} 分钟前`;
+  const h = Math.floor(m / 60), r = m % 60;
+  if (h < 24) return r ? `${h} 小时 ${r} 分前` : `${h} 小时前`;
+  return `${Math.floor(h / 24)} 天前`;
+};
+const fmtV = (v) => (Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100));
+
+const FEED_T = { breast: '母乳', formula: '奶粉' };
+const DIAPER_T = { poop: '大便', piss: '小便', both: '大便 + 小便' };
+const METRICS = {
+  weight: { label: '体重', unit: 'kg' },
+  height: { label: '身长', unit: 'cm' },
+  head: { label: '头围', unit: 'cm' },
+};
+
+let uid = 1;
+const nid = () => uid++;
+
+/* ---------------- 初始数据 ---------------- */
+const state = {
+  tab: 'record',
+  viewDate: startOfDay(),
+  themePref: 'auto',
+  healthView: 'growth',
+  baby: { birthDate: '2026-11-08' },
+  vaxRecords: [
+    { id: 9001, itemId: 'hepb1', name: '乙肝疫苗', dose: 1, date: '2026-11-08', site: '市妇幼保健院', note: '', by: '爸爸' },
+    { id: 9002, itemId: 'bcg', name: '卡介苗', dose: 1, date: '2026-11-08', site: '市妇幼保健院', note: '', by: '爸爸' },
+  ],
+  medReminders: [
+    { id: 9101, drug: '维生素D3滴剂', dose: '1 滴', intervalHours: 24, nextAt: new Date(Date.now() + 40 * 60000), active: true, createdAt: ago(1200) },
+  ],
+  caregiver: '爸爸',
+  caregivers: ['爸爸', '妈妈', '奶奶', '爷爷'],
+  sleeping: null,
+  feedPrefs: { type: 'breast', amount: 90 },
+  chartMetric: 'weight',
+  logs: [
+    { id: nid(), kind: 'feed', time: ago(150), feedType: 'breast', amount: 90, note: '', by: '爸爸' },
+    { id: nid(), kind: 'diaper', time: ago(50), diaperKind: 'poop', amount: '中', consistency: '糊状', color: '黄', note: '', by: '妈妈' },
+    { id: nid(), kind: 'diaper', time: ago(95), diaperKind: 'piss', amount: '', consistency: '', color: '', note: '', by: '奶奶' },
+    { id: nid(), kind: 'sleep', start: ago(200), end: ago(120), note: '', by: '妈妈' },
+    { id: nid(), kind: 'feed', time: ago(250), feedType: 'formula', amount: 100, note: '', by: '爸爸' },
+    { id: nid(), kind: 'feed', time: ago(330), feedType: 'breast', amount: 80, note: '', by: '妈妈' },
+    { id: nid(), kind: 'diaper', time: ago(350), diaperKind: 'piss', amount: '', consistency: '', color: '', note: '', by: '爸爸' },
+    { id: nid(), kind: 'feed', time: ago(420), feedType: 'breast', amount: 70, note: '', by: '妈妈' },
+    { id: nid(), kind: 'med', time: ago(23 * 60 + 20), drug: '维生素D3滴剂', dose: '1 滴', note: '', by: '妈妈' },
+    /* 昨天的演示记录：用于「看历史」视图（当日睡眠 / 母乳·奶粉拆分 / 大小便合并） */
+    { id: nid(), kind: 'sleep', start: dayAt(-1, 1, 10), end: dayAt(-1, 3, 40), note: '', by: '妈妈' },
+    { id: nid(), kind: 'feed', time: dayAt(-1, 4, 0), feedType: 'breast', amount: 90, note: '', by: '妈妈' },
+    { id: nid(), kind: 'feed', time: dayAt(-1, 7, 30), feedType: 'formula', amount: 80, note: '', by: '爸爸' },
+    { id: nid(), kind: 'feed', time: dayAt(-1, 10, 15), feedType: 'breast', amount: 70, note: '', by: '妈妈' },
+    { id: nid(), kind: 'diaper', time: dayAt(-1, 10, 40), diaperKind: 'poop', amount: '中', consistency: '糊状', color: '黄', note: '', by: '奶奶' },
+    { id: nid(), kind: 'diaper', time: dayAt(-1, 14, 20), diaperKind: 'piss', amount: '', consistency: '', color: '', note: '', by: '奶奶' },
+  ],
+  lists: [
+    {
+      id: 'l1', name: '待产物资清单', items: [
+        { id: nid(), title: '证件袋（身份证 / 医保卡 / 产检本）', qty: '×1', note: '放待产包夹层', checked: true, by: '爸爸', checkedAt: ago(4000) },
+        { id: nid(), title: '吸奶器（双边电动）', qty: '×1', note: '已到货，记得带配件', checked: true, by: '爸爸', checkedAt: ago(3800) },
+        { id: nid(), title: 'NB 码纸尿裤', qty: '×1 包', note: '', checked: true, by: '爸爸', checkedAt: ago(3600) },
+        { id: nid(), title: '产褥垫 60×90', qty: '×2 包', note: '', checked: true, by: '妈妈', checkedAt: ago(3500) },
+        { id: nid(), title: '一次性内裤', qty: '×2 包', note: '', checked: true, by: '妈妈', checkedAt: ago(3400) },
+        { id: nid(), title: '产妇卫生巾', qty: '×2 包', note: '', checked: true, by: '妈妈', checkedAt: ago(3300) },
+        { id: nid(), title: '哺乳文胸', qty: '×2', note: '', checked: true, by: '妈妈', checkedAt: ago(3200) },
+        { id: nid(), title: '包被', qty: '×2', note: '', checked: true, by: '妈妈', checkedAt: ago(3000) },
+        { id: nid(), title: '湿巾（手口两用）', qty: '×3 包', note: '', checked: true, by: '爸爸', checkedAt: ago(2900) },
+        { id: nid(), title: '防溢乳垫', qty: '×1 盒', note: '', checked: false, by: '', checkedAt: null },
+        { id: nid(), title: '月子服 / 出院衣服', qty: '×1 套', note: '', checked: false, by: '', checkedAt: null },
+        { id: nid(), title: '宝宝连体衣 52 码', qty: '×4', note: '', checked: false, by: '', checkedAt: null },
+        { id: nid(), title: '奶瓶（小容量）', qty: '×2', note: '', checked: false, by: '', checkedAt: null },
+        { id: nid(), title: '奶粉（小罐试用）', qty: '×1', note: '先买小罐，看宝宝适应', checked: false, by: '', checkedAt: null },
+        { id: nid(), title: '护臀膏', qty: '×1', note: '', checked: false, by: '', checkedAt: null },
+        { id: nid(), title: '婴儿指甲剪', qty: '×1', note: '', checked: false, by: '', checkedAt: null },
+        { id: nid(), title: '保温杯 + 吸管', qty: '×1', note: '产房里给妈妈喝水', checked: false, by: '', checkedAt: null },
+        { id: nid(), title: '充电器 + 充电宝', qty: '×1', note: '', checked: false, by: '', checkedAt: null },
+        { id: nid(), title: '防滑拖鞋', qty: '×1 双', note: '', checked: false, by: '', checkedAt: null },
+        { id: nid(), title: '毛巾 / 洗漱用品', qty: '×1 套', note: '', checked: false, by: '', checkedAt: null },
+      ]
+    },
+    {
+      id: 'l2', name: '产后爸爸必做', items: [
+        { id: nid(), title: '提前走一遍去医院的路，记好急诊入口', qty: '', note: '', checked: true, by: '爸爸', checkedAt: ago(5000) },
+        { id: nid(), title: '装好提篮式安全座椅并练习拆装', qty: '', note: '', checked: true, by: '爸爸', checkedAt: ago(4500) },
+        { id: nid(), title: '练习冲奶、拍嗝、换尿布', qty: '', note: '', checked: true, by: '爸爸', checkedAt: ago(4100) },
+        { id: nid(), title: '学会用喂养本记喂奶和睡眠', qty: '', note: '', checked: true, by: '爸爸', checkedAt: ago(300) },
+        { id: nid(), title: '给妈妈准备好住院餐 / 回家第一餐', qty: '', note: '', checked: false, by: '', checkedAt: null },
+        { id: nid(), title: '排一张夜班轮换表', qty: '', note: '让妈妈能睡一个整觉', checked: false, by: '', checkedAt: null },
+        { id: nid(), title: '问清出生证明、医保报销要带的材料', qty: '', note: '', checked: false, by: '', checkedAt: null },
+        { id: nid(), title: '存好儿科急诊电话', qty: '', note: '', checked: false, by: '', checkedAt: null },
+        { id: nid(), title: '把待产包放车上或门口', qty: '', note: '', checked: false, by: '', checkedAt: null },
+        { id: nid(), title: '确认妈妈出院穿的衣服和拖鞋', qty: '', note: '', checked: false, by: '', checkedAt: null },
+        { id: nid(), title: '拍下宝宝第一张全家福，也拍下妈妈', qty: '', note: '', checked: false, by: '', checkedAt: null },
+      ]
+    },
+    {
+      id: 'l3', name: '自定义', items: [
+        { id: nid(), title: '把家里的婴儿床装好', qty: '', note: '', checked: false, by: '', checkedAt: null },
+        { id: nid(), title: '预约满月体检', qty: '', note: '', checked: true, by: '妈妈', checkedAt: ago(2000) },
+        { id: nid(), title: '出院后一周内办出生证明', qty: '', note: '', checked: false, by: '', checkedAt: null },
+      ]
+    },
+  ],
+  activeListId: 'l1',
+  growth: [
+    { id: nid(), date: '2026-11-08', weight: 3.3, height: 50, head: 34, note: '出生', by: '爸爸' },
+    { id: nid(), date: '2026-11-20', weight: 3.9, height: 53, head: 36, note: '', by: '妈妈' },
+    { id: nid(), date: '2026-12-05', weight: 4.4, height: 55.5, head: 37.2, note: '', by: '妈妈' },
+    { id: nid(), date: '2026-12-18', weight: 4.95, height: 57, head: 38, note: '体检', by: '爸爸' },
+  ],
+};
+
+/* ---------------- 通用：toast / 弹层 ---------------- */
+let toastTimer = null;
+let toastAction = null;
+function showToast(msg, opts = {}) {
+  const t = $('#toast'), act = $('#toastAct');
+  $('#toastMsg').textContent = msg;
+  if (opts.act) { act.hidden = false; act.textContent = opts.act; toastAction = opts.onAct || null; }
+  else { act.hidden = true; toastAction = null; }
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, 5000);
+}
+function hideToast() { $('#toast').classList.remove('show'); }
+$('#toastAct').addEventListener('click', () => { if (toastAction) toastAction(); hideToast(); });
+
+const sheetRoot = $('#sheetRoot');
+function openSheet(html) {
+  $('#sheet').innerHTML = html;
+  sheetRoot.hidden = false;
+  requestAnimationFrame(() => sheetRoot.classList.add('open'));
+}
+function closeSheet() {
+  sheetRoot.classList.remove('open');
+  sheetRoot.hidden = true;
+  $('#sheet').innerHTML = '';
+}
+$('#backdrop').addEventListener('click', closeSheet);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sheetRoot.hidden) closeSheet(); });
+function bindClose() { $$('[data-close]', $('#sheet')).forEach((b) => b.addEventListener('click', closeSheet)); }
+function bindDelete(btn, onConfirm) {
+  let armed = false;
+  btn.addEventListener('click', () => {
+    if (!armed) { armed = true; btn.textContent = '再点一次，确认删除'; btn.classList.add('armed'); return; }
+    onConfirm();
+  });
+}
+/* ---------------- 自研时间选择器（滚轮） ----------------
+   不用原生 input[type=time]：触发行「时间  今天 09:23 ▾」点开后是设计过的面板：
+   今天/昨天 切换 + 快捷（现在 / 15 / 30 分钟前 / 1 小时前）+ 时、分两列滚轮。 */
+const TP_ITEM = 40; // 滚轮每行高度 px（与 CSS .wheel-item 一致）
+const TP_HOURS = Array.from({ length: 24 }, (_, i) => pad(i));
+const TP_MINS = Array.from({ length: 60 }, (_, i) => pad(i));
+
+function tpDayOffset(d) {
+  const a = new Date(d); a.setHours(0, 0, 0, 0);
+  const b = new Date(); b.setHours(0, 0, 0, 0);
+  return Math.round((a - b) / 86400000);
+}
+function tpLabel(d) {
+  const off = tpDayOffset(d);
+  const day = off === 0 ? '今天' : off === -1 ? '昨天' : off === 1 ? '明天' : `${d.getMonth() + 1}月${d.getDate()}日`;
+  return `${day} ${hhmm(d)}`;
+}
+const TP_DAY_LABEL = { '-1': '昨天', 0: '今天', 1: '明天' };
+function timeRowHtml(key, label, date, opts = {}) {
+  const days = opts.days || [0, -1];
+  return `
+    <div class="time-row">
+      <button type="button" class="time-field" data-tp-field="${key}" aria-expanded="false">
+        <span class="f-label" style="width:46px">${label}</span>
+        <span class="time-val" data-tp-val="${key}">${tpLabel(date)}</span>
+        <span class="time-caret" aria-hidden="true">▾</span>
+      </button>
+      <div class="time-pick" data-tp-panel="${key}" hidden>
+        <div class="tp-top">
+          <div class="seg tp-day" data-tp-day>
+            ${days.map((d) => `<button type="button" data-day="${d}">${TP_DAY_LABEL[d]}</button>`).join('')}
+          </div>
+          <button type="button" class="tp-done" data-tp-done>完成</button>
+        </div>
+        <div class="tp-quick" data-tp-quick>
+          <button type="button" class="pill" data-ago="0">现在</button>
+          <button type="button" class="pill" data-ago="15">15 分钟前</button>
+          <button type="button" class="pill" data-ago="30">30 分钟前</button>
+          <button type="button" class="pill" data-ago="60">1 小时前</button>
+        </div>
+        <div class="wheel-wrap">
+          <div class="wheel-band"></div>
+          <div class="wheel" data-wheel="h" aria-label="小时">${TP_HOURS.map((v) => `<div class="wheel-item">${v}</div>`).join('')}</div>
+          <div class="wheel-colon">:</div>
+          <div class="wheel" data-wheel="m" aria-label="分钟">${TP_MINS.map((v) => `<div class="wheel-item">${v}</div>`).join('')}</div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function mountTimePicker(root, key, initial, onChange = () => {}) {
+  const field = $(`[data-tp-field="${key}"]`, root);
+  const panel = $(`[data-tp-panel="${key}"]`, root);
+  const valEl = $(`[data-tp-val="${key}"]`, root);
+  const wH = $('[data-wheel="h"]', panel), wM = $('[data-wheel="m"]', panel);
+  let val = new Date(initial);
+  val.setSeconds(0, 0);
+
+  const mark = () => {
+    [wH, wM].forEach((w, wi) => {
+      const idx = wi === 0 ? val.getHours() : val.getMinutes();
+      Array.prototype.forEach.call(w.children, (el, i) => el.classList.toggle('on', i === idx));
+    });
+  };
+  const syncScroll = () => {
+    wH.scrollTop = val.getHours() * TP_ITEM;
+    wM.scrollTop = val.getMinutes() * TP_ITEM;
+    mark();
+  };
+  const paint = (notify = true) => {
+    valEl.textContent = tpLabel(val);
+    $$('[data-tp-day] button', panel).forEach((b) => b.classList.toggle('on', Number(b.dataset.day) === tpDayOffset(val)));
+    if (notify) onChange(new Date(val));
+  };
+  const readWheels = () => {
+    if (panel.hidden) return;
+    const h = Math.max(0, Math.min(23, Math.round(wH.scrollTop / TP_ITEM)));
+    const m = Math.max(0, Math.min(59, Math.round(wM.scrollTop / TP_ITEM)));
+    const next = new Date(val);
+    next.setHours(h, m, 0, 0);
+    if (next.getTime() === val.getTime()) return;
+    val = next;
+    valEl.textContent = tpLabel(val);
+    mark();
+    onChange(new Date(val));
+  };
+  wH.addEventListener('scroll', readWheels);
+  wM.addEventListener('scroll', readWheels);
+
+  field.addEventListener('click', () => {
+    const willShow = panel.hidden;
+    // 同一弹层里只展开一个时间选择器
+    $$('.time-pick', root).forEach((p) => { if (p !== panel) p.hidden = true; });
+    $$('.time-field', root).forEach((f) => {
+      if (f !== field) { f.classList.remove('open'); f.setAttribute('aria-expanded', 'false'); }
+    });
+    panel.hidden = !willShow;
+    field.classList.toggle('open', willShow);
+    field.setAttribute('aria-expanded', String(willShow));
+    if (willShow) {
+      syncScroll();
+      panel.scrollIntoView({ block: 'nearest' });
+    }
+  });
+  $$('[data-tp-day] button', panel).forEach((b) => b.addEventListener('click', () => {
+    const next = new Date(val);
+    next.setDate(next.getDate() + (Number(b.dataset.day) - tpDayOffset(val)));
+    val = next;
+    paint();
+    syncScroll();
+  }));
+  $$('[data-tp-quick] .pill', panel).forEach((b) => b.addEventListener('click', () => {
+    const d = new Date(Date.now() - Number(b.dataset.ago) * 60000);
+    d.setSeconds(0, 0);
+    val = d;
+    paint();
+    syncScroll();
+  }));
+  [wH, wM].forEach((w) => w.addEventListener('click', (e) => {
+    const item = e.target.closest('.wheel-item');
+    if (!item) return;
+    const idx = Array.prototype.indexOf.call(w.children, item);
+    w.scrollTo({ top: idx * TP_ITEM, behavior: 'smooth' });
+  }));
+  $('[data-tp-done]', panel).addEventListener('click', () => {
+    panel.hidden = true;
+    field.classList.remove('open');
+    field.setAttribute('aria-expanded', 'false');
+  });
+
+  paint(false);
+  return { get: () => new Date(val) };
+}
+
+/* ---------------- 自研日期选择器（年 / 月 / 日滚轮） ----------------
+   不用原生 input[type=date]：触发行「日期  今天 · 12月21日 ▾」，
+   展开后是 今天/昨天/前天 快捷 + 年/月/日 三列滚轮，视觉与时间选择器完全一致。 */
+const DP_ITEM = 40; // 与 .wheel-item 高度一致
+
+function yearRange(opts = {}) {
+  const cy = new Date().getFullYear();
+  const y0 = opts.minYear != null ? opts.minYear : cy - 2;
+  const y1 = opts.maxYear != null ? opts.maxYear : cy + 1;
+  const out = [];
+  for (let y = y0; y <= y1; y++) out.push(y);
+  return out;
+}
+function dpLabel(d, full = false) {
+  const off = tpDayOffset(d);
+  const md = `${d.getMonth() + 1}月${d.getDate()}日`;
+  if (full) return `${d.getFullYear()}年${md}`;
+  if (off === 0) return `今天 · ${md}`;
+  if (off === -1) return `昨天 · ${md}`;
+  if (off === -2) return `前天 · ${md}`;
+  const sameY = d.getFullYear() === new Date().getFullYear();
+  return `${sameY ? '' : d.getFullYear() + '年'}${md} · ${WEEKDAYS[d.getDay()]}`;
+}
+function dateRowHtml(key, label, dateStr, opts = {}) {
+  return `
+    <div class="time-row">
+      <button type="button" class="time-field" data-dp-field="${key}" aria-expanded="false">
+        <span class="f-label" style="width:46px">${label}</span>
+        <span class="time-val" data-dp-val="${key}">${dpLabel(parseYMD(dateStr), !!opts.labelFull)}</span>
+        <span class="time-caret" aria-hidden="true">▾</span>
+      </button>
+      <div class="time-pick date-pick" data-dp-panel="${key}" hidden></div>
+    </div>`;
+}
+function datePanelBody(opts = {}) {
+  const quick = opts.quick !== false;
+  const done = opts.done !== false;
+  const years = yearRange(opts);
+  return `
+    <div class="tp-top">
+      ${quick ? `<div class="tp-quick dp-quick" data-dp-quick>
+        <button type="button" class="pill" data-dp-ago="0">今天</button>
+        <button type="button" class="pill" data-dp-ago="-1">昨天</button>
+        <button type="button" class="pill" data-dp-ago="-2">前天</button>
+      </div>` : '<span class="dp-cap"></span>'}
+      ${done ? '<button type="button" class="tp-done" data-dp-done>完成</button>' : ''}
+    </div>
+    <div class="wheel-wrap dp-wrap">
+      <div class="wheel-band"></div>
+      <div class="wheel dp-w-y" data-dwheel="y" aria-label="年">${years.map((y) => `<div class="wheel-item">${y}</div>`).join('')}</div>
+      <span class="wheel-colon wc-unit">年</span>
+      <div class="wheel dp-w-m" data-dwheel="m" aria-label="月">${Array.from({ length: 12 }, (_, i) => `<div class="wheel-item">${pad(i + 1)}</div>`).join('')}</div>
+      <span class="wheel-colon wc-unit">月</span>
+      <div class="wheel dp-w-d" data-dwheel="d" aria-label="日"></div>
+      <span class="wheel-colon wc-unit">日</span>
+    </div>`;
+}
+function wireDatePanel(panel, initial, opts = {}) {
+  const years = yearRange(opts);
+  const y0 = years[0], y1 = years[years.length - 1];
+  const wY = $('[data-dwheel="y"]', panel);
+  const wM = $('[data-dwheel="m"]', panel);
+  const wD = $('[data-dwheel="d"]', panel);
+  let val = startOfDay(initial);
+  if (val.getFullYear() < y0) val = new Date(y0, val.getMonth(), Math.min(val.getDate(), 28));
+  if (val.getFullYear() > y1) val = new Date(y1, val.getMonth(), Math.min(val.getDate(), 28));
+  let syncing = false;
+  const daysIn = (y, m) => new Date(y, m + 1, 0).getDate();
+  const buildDays = () => {
+    const n = daysIn(val.getFullYear(), val.getMonth());
+    if (wD.children.length !== n) {
+      wD.innerHTML = Array.from({ length: n }, (_, i) => `<div class="wheel-item">${pad(i + 1)}</div>`).join('');
+    }
+    if (val.getDate() > n) val = new Date(val.getFullYear(), val.getMonth(), n);
+  };
+  const mark = () => {
+    const idxs = [[wY, years.indexOf(val.getFullYear())], [wM, val.getMonth()], [wD, val.getDate() - 1]];
+    idxs.forEach(([w, idx]) => {
+      Array.prototype.forEach.call(w.children, (el, i) => el.classList.toggle('on', i === idx));
+    });
+  };
+  const paintQuick = () => {
+    $$('[data-dp-ago]', panel).forEach((b) => b.classList.toggle('on', tpDayOffset(val) === Number(b.dataset.dpAgo)));
+  };
+  const sync = () => {
+    syncing = true;
+    wY.scrollTop = Math.max(0, years.indexOf(val.getFullYear())) * DP_ITEM;
+    wM.scrollTop = val.getMonth() * DP_ITEM;
+    wD.scrollTop = (val.getDate() - 1) * DP_ITEM;
+    mark();
+    paintQuick();
+    requestAnimationFrame(() => { syncing = false; });
+  };
+  const notify = () => { if (opts.onChange) opts.onChange(new Date(val)); };
+  const read = () => {
+    if (syncing) return;
+    const yi = Math.max(0, Math.min(years.length - 1, Math.round(wY.scrollTop / DP_ITEM)));
+    const mi = Math.max(0, Math.min(11, Math.round(wM.scrollTop / DP_ITEM)));
+    const n = daysIn(years[yi], mi);
+    const di = Math.max(0, Math.min(n - 1, Math.round(wD.scrollTop / DP_ITEM)));
+    const ny = years[yi], nm = mi, nd = di + 1;
+    if (ny === val.getFullYear() && nm === val.getMonth() && nd === val.getDate()) return;
+    val = new Date(ny, nm, nd);
+    if (wD.children.length !== n) {
+      syncing = true;
+      wD.innerHTML = Array.from({ length: n }, (_, i) => `<div class="wheel-item">${pad(i + 1)}</div>`).join('');
+      wD.scrollTop = di * DP_ITEM;
+      mark();
+      paintQuick();
+      requestAnimationFrame(() => { syncing = false; });
+    } else {
+      mark();
+      paintQuick();
+    }
+    notify();
+  };
+  [wY, wM, wD].forEach((w) => w.addEventListener('scroll', read));
+  [wY, wM, wD].forEach((w) => w.addEventListener('click', (e) => {
+    const item = e.target.closest('.wheel-item');
+    if (!item) return;
+    const idx = Array.prototype.indexOf.call(w.children, item);
+    w.scrollTo({ top: idx * DP_ITEM, behavior: 'smooth' });
+  }));
+  $$('[data-dp-ago]', panel).forEach((b) => b.addEventListener('click', () => {
+    const d = startOfDay();
+    d.setDate(d.getDate() + Number(b.dataset.dpAgo));
+    if (d.getFullYear() < y0) d.setFullYear(y0);
+    if (d.getFullYear() > y1) d.setFullYear(y1);
+    val = d;
+    buildDays();
+    sync();
+    notify();
+  }));
+  buildDays();
+  sync();
+  return {
+    getDate: () => new Date(val),
+    getYMD: () => ymd(val),
+    setDate: (d) => { val = startOfDay(d); buildDays(); sync(); paintQuick(); },
+    sync,
+  };
+}
+
+function mountDatePicker(root, key, initialStr, opts = {}) {
+  const field = $(`[data-dp-field="${key}"]`, root);
+  const panel = $(`[data-dp-panel="${key}"]`, root);
+  const valEl = $(`[data-dp-val="${key}"]`, root);
+  panel.innerHTML = datePanelBody({ quick: opts.quick !== false, done: true, minYear: opts.minYear, maxYear: opts.maxYear });
+  let picker;
+  const syncLabel = () => { valEl.textContent = dpLabel(picker.getDate(), !!opts.labelFull); };
+  picker = wireDatePanel(panel, parseYMD(initialStr), {
+    minYear: opts.minYear,
+    maxYear: opts.maxYear,
+    onChange: (d) => { syncLabel(); if (opts.onChange) opts.onChange(d); },
+  });
+  syncLabel();
+  field.addEventListener('click', () => {
+    const willShow = panel.hidden;
+    $$('.time-pick', root).forEach((p) => { if (p !== panel) p.hidden = true; });
+    $$('.time-field', root).forEach((f) => {
+      if (f !== field) { f.classList.remove('open'); f.setAttribute('aria-expanded', 'false'); }
+    });
+    panel.hidden = !willShow;
+    field.classList.toggle('open', willShow);
+    field.setAttribute('aria-expanded', String(willShow));
+    if (willShow) { picker.sync(); panel.scrollIntoView({ block: 'nearest' }); }
+  });
+  const done = $('[data-dp-done]', panel);
+  if (done) done.addEventListener('click', () => {
+    panel.hidden = true;
+    field.classList.remove('open');
+    field.setAttribute('aria-expanded', 'false');
+  });
+  return { get: () => picker.getYMD(), getDate: () => picker.getDate() };
+}
+
+/* ---------------- 记录页 ---------------- */
+const logSortTime = (l) => (l.kind === 'sleep' ? (l.end || l.start) : l.time).getTime();
+const isTodayView = () => dateKey(state.viewDate) === dateKey(new Date());
+
+function renderStatus() {
+  const day = state.viewDate;
+  const today = isTodayView();
+  const feeds = state.logs.filter((l) => l.kind === 'feed' && sameDay(l.time, day));
+  const diapers = state.logs.filter((l) => l.kind === 'diaper' && sameDay(l.time, day));
+  const poop = diapers.filter((l) => l.diaperKind === 'poop' || l.diaperKind === 'both').length;
+  const piss = diapers.filter((l) => l.diaperKind === 'piss' || l.diaperKind === 'both').length;
+
+  if (!today) {
+    /* 历史日期：不显示「末次喂奶 / 末次睡醒」，改为看这一天本身的汇总 */
+    const dayStart = startOfDay(day);
+    const dayEnd = new Date(dayStart); dayEnd.setDate(dayEnd.getDate() + 1);
+    const now = new Date();
+    const sleepSegs = state.logs
+      .filter((l) => l.kind === 'sleep' && l.start < dayEnd && (l.end || now) > dayStart)
+      .map((l) => Math.max(0, Math.min((l.end || now).getTime(), dayEnd.getTime()) - Math.max(l.start.getTime(), dayStart.getTime())))
+      .filter((ms) => ms > 0);
+    const sleepTotal = sleepSegs.reduce((s, v) => s + v, 0);
+    const longest = sleepSegs.length ? Math.max(...sleepSegs) : 0;
+    const breastMl = feeds.filter((l) => l.feedType === 'breast').reduce((s, l) => s + (Number(l.amount) || 0), 0);
+    const formulaMl = feeds.filter((l) => l.feedType === 'formula').reduce((s, l) => s + (Number(l.amount) || 0), 0);
+    const total = breastMl + formulaMl;
+
+    $('#statusCard').innerHTML = `
+      <div class="st-row">
+        <div class="st-top">
+          <span class="st-ic sleep">${ic('moon')}</span>
+          <span class="st-label">当日睡眠</span>
+          <span class="st-value">${sleepTotal ? durText(sleepTotal) : '—'}</span>
+        </div>
+        <span class="st-sub">${sleepSegs.length ? `共 ${sleepSegs.length} 次 · 最长 ${durText(longest)}` : '这一天没有睡眠记录'}</span>
+      </div>
+      <div class="st-row">
+        <div class="st-top">
+          <span class="st-ic feed">${ic('bottle')}</span>
+          <span class="st-label">当日奶量</span>
+          <span class="st-value">${total} ml</span>
+        </div>
+        <span class="st-sub">母乳 ${breastMl} ml · 奶粉 ${formulaMl} ml${feeds.length ? ` · 共 ${feeds.length} 次` : ''}</span>
+      </div>
+      <div class="st-today one">
+        <div class="st-t">
+          <span class="st-tl">当日大便 / 小便</span>
+          <span class="st-tv">大便 ${poop} 次 · 小便 ${piss} 次</span>
+        </div>
+      </div>`;
+    return;
+  }
+
+  const total = feeds.reduce((s, l) => s + (Number(l.amount) || 0), 0);
+  const lastFeed = feeds
+    .filter((l) => l.time <= new Date())
+    .slice().sort((a, b) => b.time - a.time)[0];
+  const sleeps = state.logs.filter((l) => l.kind === 'sleep' && l.end);
+  const lastWake = sleeps.slice().sort((a, b) => b.end - a.end)[0];
+
+  $('#statusCard').innerHTML = `
+    <div class="st-row">
+      <div class="st-top">
+        <span class="st-ic feed">${ic('bottle')}</span>
+        <span class="st-label">上次喂奶</span>
+        <span class="st-value">${lastFeed ? relText(lastFeed.time) : '—'}</span>
+      </div>
+      <span class="st-sub">${lastFeed ? `${hhmm(lastFeed.time)} · ${FEED_T[lastFeed.feedType]} ${lastFeed.amount} ml` : '还没有记录'}</span>
+    </div>
+    <div class="st-row">
+      <div class="st-top">
+        <span class="st-ic sleep">${ic('moon')}</span>
+        <span class="st-label">上次睡醒</span>
+        <span class="st-value">${lastWake ? relText(lastWake.end) : '—'}</span>
+      </div>
+      <span class="st-sub">${lastWake ? `${hhmm(lastWake.end)} 睡醒 · 睡了 ${durText(lastWake.end - lastWake.start)}` : '还没有记录'}</span>
+    </div>
+    <div class="st-today">
+      <div class="st-t"><span class="st-tl">今日奶量</span><span class="st-tv">${total} <small>ml</small>${feeds.length ? `<small> · ${feeds.length} 次</small>` : ''}</span></div>
+      <div class="st-t"><span class="st-tl">今日大便</span><span class="st-tv">${poop} <small>次</small></span></div>
+      <div class="st-t"><span class="st-tl">今日小便</span><span class="st-tv">${piss} <small>次</small></span></div>
+    </div>`;
+}
+
+function renderSleepButton() {
+  const btn = $('#btnSleep');
+  if (state.sleeping) {
+    btn.classList.add('is-sleeping');
+    $('#sleepLabel').textContent = `正在睡 · ${durText(Date.now() - state.sleeping.start)}`;
+    $('#sleepSub').textContent = '点一下结束并记录';
+  } else {
+    btn.classList.remove('is-sleeping');
+    $('#sleepLabel').textContent = '开始睡眠';
+    $('#sleepSub').textContent = '点一下开始计时';
+  }
+  const sub = $('#ongoingSub');
+  if (sub && state.sleeping) sub.textContent = `从 ${hhmm(state.sleeping.start)} 开始 · 已睡 ${durText(Date.now() - state.sleeping.start)}`;
+}
+
+function renderTimeline() {
+  const day = state.viewDate;
+  const today = isTodayView();
+  const todays = state.logs
+    .filter((l) => (l.kind === 'sleep' ? (sameDay(l.start, day) || (l.end && sameDay(l.end, day))) : sameDay(l.time, day)))
+    .slice()
+    .sort((a, b) => logSortTime(b) - logSortTime(a));
+
+  let html = '';
+  if (state.sleeping && today) {
+    html += `<li><div class="tl-row static">
+      <span class="tl-time">${hhmm(state.sleeping.start)}</span>
+      <span class="tl-ic"><svg class="ic"><use href="#i-moon"/></svg></span>
+      <span><span class="tl-title">正在睡…</span><span class="tl-sub" id="ongoingSub"></span></span>
+      <span></span>
+    </div></li>`;
+  }
+  for (const l of todays) {
+    if (l.kind === 'feed') {
+      html += `<li><button class="tl-row" type="button" data-id="${l.id}">
+        <span class="tl-time">${hhmm(l.time)}</span>
+        <span class="tl-ic feed">${ic('bottle')}</span>
+        <span><span class="tl-title">${FEED_T[l.feedType]} ${l.amount} ml</span><span class="tl-sub">记录人 · ${esc(l.by)}${l.note ? ' · ' + esc(l.note) : ''}</span></span>
+        <span class="tl-chev">${ic('chev')}</span>
+      </button></li>`;
+    } else if (l.kind === 'sleep') {
+      const ongoing = !l.end;
+      html += `<li><button class="tl-row ${ongoing ? 'tl-ongoing' : ''}" type="button" data-id="${l.id}">
+        <span class="tl-time">${hhmm(l.start)}</span>
+        <span class="tl-ic sleep">${ic('moon')}</span>
+        <span><span class="tl-title">${ongoing ? '睡眠 · 进行中' : '睡眠 · ' + durText(l.end - l.start)}</span>
+        <span class="tl-sub">${hhmm(l.start)} – ${ongoing ? '现在' : hhmm(l.end)} · 记录人 · ${esc(l.by)}${l.note ? ' · ' + esc(l.note) : ''}</span></span>
+        <span class="tl-chev">${ic('chev')}</span>
+      </button></li>`;
+    } else if (l.kind === 'diaper') {
+      const details = [l.consistency, l.color, l.amount].filter(Boolean).join(' · ');
+      html += `<li><button class="tl-row" type="button" data-id="${l.id}">
+        <span class="tl-time">${hhmm(l.time)}</span>
+        <span class="tl-ic diaper">${ic('diaper')}</span>
+        <span><span class="tl-title">${DIAPER_T[l.diaperKind]}</span><span class="tl-sub">${details ? esc(details) + ' · ' : ''}记录人 · ${esc(l.by)}${l.note ? ' · ' + esc(l.note) : ''}</span></span>
+        <span class="tl-chev">${ic('chev')}</span>
+      </button></li>`;
+    } else if (l.kind === 'med') {
+      html += `<li><button class="tl-row" type="button" data-id="${l.id}">
+        <span class="tl-time">${hhmm(l.time)}</span>
+        <span class="tl-ic med">${ic('pill')}</span>
+        <span><span class="tl-title">${esc(l.drug)}${l.dose ? ' ' + esc(l.dose) : ''}</span><span class="tl-sub">用药 · 记录人 · ${esc(l.by)}${l.note ? ' · ' + esc(l.note) : ''}</span></span>
+        <span class="tl-chev">${ic('chev')}</span>
+      </button></li>`;
+    }
+  }
+  if (!html) html = `<li class="tl-empty">${today ? '今天还没有记录，点上面的按钮开始。' : '这天还没有记录。'}</li>`;
+  $('#timeline').innerHTML = html;
+  const count = todays.length + ((state.sleeping && today) ? 1 : 0);
+  $('#tlCount').textContent = count ? `共 ${count} 条` : '';
+  $('#tlTitle').textContent = today ? '今日时间线' : `${day.getMonth() + 1}月${day.getDate()}日时间线`;
+
+  $$('#timeline .tl-row[data-id]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const rec = state.logs.find((x) => x.id === Number(btn.dataset.id));
+      if (!rec) return;
+      if (rec.kind === 'feed') openFeedSheet(rec);
+      else if (rec.kind === 'sleep') openSleepSheet(rec);
+      else if (rec.kind === 'med') openMedSheet(rec);
+      else openDiaperSheet(rec);
+    });
+  });
+  renderSleepButton();
+}
+
+/** 今天视图显示录入按钮；历史视图隐藏录入按钮、显示日期导航条 */
+function syncRecordMode() {
+  const today = isTodayView();
+  $('#histBar').hidden = today;
+  $('#histNext').disabled = today || dateKey(state.viewDate) >= dateKey(startOfDay());
+  $('.actions').hidden = !today;
+  $('.diaper-row').hidden = !today;
+  $('#btnBackfill').hidden = !today;
+}
+
+function renderRecord() { renderStatus(); renderTimeline(); renderSleepButton(); syncRecordMode(); }
+
+/* 顶部日期按钮 → 选日期看历史；历史条 → 前一天 / 后一天 / 回到今天 */
+function shiftViewDate(delta) {
+  const d = startOfDay(state.viewDate);
+  d.setDate(d.getDate() + delta);
+  if (d > startOfDay()) return;
+  state.viewDate = d;
+  renderRecord(); renderHeader(); renderReminders();
+}
+$('#histPrev').addEventListener('click', () => shiftViewDate(-1));
+$('#histNext').addEventListener('click', () => shiftViewDate(1));
+$('#histToday').addEventListener('click', () => { state.viewDate = startOfDay(); renderRecord(); renderHeader(); renderReminders(); });
+$('#dateBtn').addEventListener('click', openViewDateSheet);
+$('#ageLine').addEventListener('click', () => openBirthdaySheet());
+
+/** 选择日期弹层：快捷 今天/昨天/前天 + 年月日滚轮 */
+function openViewDateSheet() {
+  const cy = new Date().getFullYear();
+  const opts = { minYear: cy - 2, maxYear: cy };
+  openSheet(`
+    <div class="sheet-head"><h3>选择日期</h3><button class="icon-btn" data-close type="button" aria-label="关闭">${ic('x')}</button></div>
+    <div class="date-pick" id="histPick">${datePanelBody({ quick: true, done: false, minYear: opts.minYear, maxYear: opts.maxYear })}</div>
+    <button type="button" class="btn btn-primary" id="histGo">查看这天</button>
+  `);
+  bindClose();
+  const root = $('#sheet');
+  let picker;
+  const syncBtn = () => {
+    const d = picker.getDate();
+    const sameY = d.getFullYear() === new Date().getFullYear();
+    $('#histGo', root).textContent = `查看 ${sameY ? '' : d.getFullYear() + '年'}${d.getMonth() + 1}月${d.getDate()}日`;
+  };
+  picker = wireDatePanel($('#histPick', root), state.viewDate, {
+    minYear: opts.minYear, maxYear: opts.maxYear,
+    onChange: () => syncBtn(),
+  });
+  syncBtn();
+  $('#histGo', root).addEventListener('click', () => {
+    state.viewDate = picker.getDate();
+    closeSheet();
+    renderRecord(); renderHeader(); renderReminders();
+  });
+}
+
+/* 睡眠大按钮：开始 / 结束 */
+$('#btnSleep').addEventListener('click', () => {
+  if (!state.sleeping) {
+    state.sleeping = { start: new Date() };
+    renderRecord();
+    return;
+  }
+  const rec = { id: nid(), kind: 'sleep', start: state.sleeping.start, end: new Date(), note: '', by: state.caregiver };
+  state.sleeping = null;
+  state.logs.push(rec);
+  renderRecord();
+  showToast(`已记录 · 睡眠 ${durText(rec.end - rec.start)}`, {
+    act: '撤销',
+    onAct: () => { state.logs = state.logs.filter((l) => l.id !== rec.id); renderRecord(); },
+  });
+});
+
+/* 排泄快记：点一下即存 */
+$$('.act-sm[data-diaper]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const rec = { id: nid(), kind: 'diaper', time: new Date(), diaperKind: btn.dataset.diaper, amount: '', consistency: '', color: '', note: '', by: state.caregiver };
+    state.logs.push(rec);
+    renderRecord();
+    showToast(`已记录 · ${DIAPER_T[rec.diaperKind]}`, {
+      act: '撤销',
+      onAct: () => { state.logs = state.logs.filter((l) => l.id !== rec.id); renderRecord(); },
+    });
+  });
+});
+
+$('#btnFeed').addEventListener('click', () => openFeedSheet(null));
+$('#btnBackfill').addEventListener('click', openBackfillSheet);
+
+/* ---------------- 补录入口（喂奶 / 睡眠 / 大便小便 都能补录） ---------------- */
+function openBackfillSheet() {
+  openSheet(`
+    <div class="sheet-head"><h3>补录</h3><button class="icon-btn" data-close type="button" aria-label="关闭">${ic('x')}</button></div>
+    <button type="button" class="bf-row" data-bf="feed">
+      <span class="tl-ic feed">${ic('bottle')}</span>
+      <span class="bf-main"><span class="bf-t">补录喂奶</span><span class="bf-d">类型、奶量、时间，可改到昨天</span></span>
+      <span class="tl-chev">${ic('chev')}</span>
+    </button>
+    <button type="button" class="bf-row" data-bf="sleep">
+      <span class="tl-ic sleep">${ic('moon')}</span>
+      <span class="bf-main"><span class="bf-t">补录睡眠</span><span class="bf-d">开始、结束时间，自动算时长</span></span>
+      <span class="tl-chev">${ic('chev')}</span>
+    </button>
+    <button type="button" class="bf-row" data-bf="diaper">
+      <span class="tl-ic diaper">${ic('diaper')}</span>
+      <span class="bf-main"><span class="bf-t">补录大便 / 小便</span><span class="bf-d">时间 + 可选细节（量、性状、颜色）</span></span>
+      <span class="tl-chev">${ic('chev')}</span>
+    </button>
+    <button type="button" class="bf-row" data-bf="med">
+      <span class="tl-ic med">${ic('pill')}</span>
+      <span class="bf-main"><span class="bf-t">补录用药</span><span class="bf-d">药名、剂量、时间，可同时开定时提醒</span></span>
+      <span class="tl-chev">${ic('chev')}</span>
+    </button>
+  `);
+  bindClose();
+  const root = $('#sheet');
+  $$('.bf-row', root).forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.bf;
+    if (k === 'feed') openFeedSheet(null);
+    else if (k === 'sleep') openSleepSheet(null);
+    else if (k === 'med') openMedSheet(null);
+    else openDiaperSheet(null);
+  }));
+}
+
+/* ---------------- 喂奶弹层 ---------------- */
+function openFeedSheet(rec) {
+  const editing = !!rec;
+  let type = rec ? rec.feedType : state.feedPrefs.type;
+  let amount = rec ? Number(rec.amount) : Number(state.feedPrefs.amount);
+  const initialTime = rec ? new Date(rec.time) : new Date();
+
+  openSheet(`
+    <div class="sheet-head"><h3>${editing ? '编辑喂奶' : '记录喂奶'}</h3><button class="icon-btn" data-close type="button" aria-label="关闭">${ic('x')}</button></div>
+    <div class="seg" id="feedSeg">
+      <button type="button" data-val="breast" class="${type === 'breast' ? 'on' : ''}">母乳</button>
+      <button type="button" data-val="formula" class="${type === 'formula' ? 'on' : ''}">奶粉</button>
+    </div>
+    <div class="amount">
+      <button type="button" class="step-btn" id="amtMinus" aria-label="减少 10 毫升">−</button>
+      <div class="amt-val"><span id="amtNum">${amount}</span><small>ml</small></div>
+      <button type="button" class="step-btn" id="amtPlus" aria-label="增加 10 毫升">＋</button>
+    </div>
+    <div class="pill-row" id="amtQuick" style="justify-content:center">
+      ${[60, 90, 120, 150].map((v) => `<button type="button" class="pill ${v === amount ? 'on' : ''}" data-amt="${v}">${v}</button>`).join('')}
+    </div>
+    ${timeRowHtml('feed', '时间', initialTime)}
+    <div class="field-row">
+      <span class="f-label">备注</span>
+      <input type="text" id="feedNote" placeholder="可选" value="${esc(rec && rec.note ? rec.note : '')}">
+    </div>
+    <button type="button" class="btn btn-feed" id="feedSave"></button>
+    ${editing ? `<div class="sheet-meta">记录人 · ${esc(rec.by)}</div><button type="button" class="btn-text-danger" id="feedDel">删除这条记录</button>` : ''}
+  `);
+  bindClose();
+  const root = $('#sheet');
+  const refresh = () => {
+    $('#amtNum', root).textContent = amount;
+    $$('#amtQuick .pill', root).forEach((p) => p.classList.toggle('on', Number(p.dataset.amt) === amount));
+    $('#feedSave', root).textContent = `${editing ? '保存修改' : '保存'} · ${FEED_T[type]} ${amount} ml`;
+  };
+  $$('#feedSeg button', root).forEach((b) => b.addEventListener('click', () => {
+    type = b.dataset.val;
+    $$('#feedSeg button', root).forEach((x) => x.classList.toggle('on', x === b));
+    refresh();
+  }));
+  $('#amtMinus', root).addEventListener('click', () => { amount = Math.max(10, amount - 10); refresh(); });
+  $('#amtPlus', root).addEventListener('click', () => { amount = Math.min(400, amount + 10); refresh(); });
+  $$('#amtQuick .pill', root).forEach((p) => p.addEventListener('click', () => { amount = Number(p.dataset.amt); refresh(); }));
+  const tpFeed = mountTimePicker(root, 'feed', initialTime);
+  refresh();
+
+  $('#feedSave', root).addEventListener('click', () => {
+    const time = tpFeed.get();
+    const note = $('#feedNote', root).value.trim();
+    state.feedPrefs = { type, amount };
+    if (editing) {
+      Object.assign(rec, { feedType: type, amount, time, note });
+      closeSheet(); renderRecord(); showToast(`已更新 · ${FEED_T[type]} ${amount} ml`);
+    } else {
+      const newRec = { id: nid(), kind: 'feed', time, feedType: type, amount, note, by: state.caregiver };
+      state.logs.push(newRec);
+      closeSheet(); renderRecord();
+      showToast(`已记录 · ${FEED_T[type]} ${amount} ml`, {
+        act: '撤销',
+        onAct: () => { state.logs = state.logs.filter((l) => l.id !== newRec.id); renderRecord(); },
+      });
+    }
+  });
+  const delBtn = $('#feedDel', root);
+  if (delBtn) bindDelete(delBtn, () => {
+    state.logs = state.logs.filter((l) => l.id !== rec.id);
+    closeSheet(); renderRecord(); showToast('已删除');
+  });
+}
+
+/* ---------------- 睡眠弹层（补录 / 编辑） ---------------- */
+function openSleepSheet(rec) {
+  const editing = !!rec;
+  const startDate = rec ? new Date(rec.start) : ago(60);
+  const endDate = rec ? new Date(rec.end || new Date()) : new Date();
+
+  openSheet(`
+    <div class="sheet-head"><h3>${editing ? '编辑睡眠' : '补录睡眠'}</h3><button class="icon-btn" data-close type="button" aria-label="关闭">${ic('x')}</button></div>
+    ${timeRowHtml('sl-start', '开始', startDate)}
+    ${timeRowHtml('sl-end', '结束', endDate)}
+    <div class="field-row"><span class="f-label">备注</span><input type="text" id="slNote" placeholder="可选" value="${esc(rec && rec.note ? rec.note : '')}"></div>
+    <button type="button" class="btn btn-sleep" id="slSave">保存</button>
+    ${editing ? `<div class="sheet-meta">记录人 · ${esc(rec.by)}</div><button type="button" class="btn-text-danger" id="slDel">删除这条记录</button>` : ''}
+  `);
+  bindClose();
+  const root = $('#sheet');
+  // 结束时间早于开始时间时按「跨午夜」加一天；两者完全相同时视为未改完
+  const range = () => {
+    const s = tpStart.get();
+    let e = tpEnd.get();
+    if (e.getTime() === s.getTime()) return { s, e, invalid: true };
+    if (e < s) e = new Date(e.getTime() + 24 * 3600 * 1000);
+    return { s, e, invalid: false };
+  };
+  let refresh = () => {};
+  const tpStart = mountTimePicker(root, 'sl-start', startDate, () => refresh());
+  const tpEnd = mountTimePicker(root, 'sl-end', endDate, () => refresh());
+  refresh = () => {
+    const r = range();
+    $('#slSave', root).textContent = r.invalid ? '保存' : `保存 · 睡了 ${durText(r.e - r.s)}`;
+  };
+  refresh();
+
+  $('#slSave', root).addEventListener('click', () => {
+    const r = range();
+    if (r.invalid) { showToast('结束时间要晚于开始时间'); return; }
+    const { s, e } = r;
+    const note = $('#slNote', root).value.trim();
+    if (editing) {
+      Object.assign(rec, { start: s, end: e, note });
+      closeSheet(); renderRecord(); showToast(`已更新 · 睡眠 ${durText(e - s)}`);
+    } else {
+      const newRec = { id: nid(), kind: 'sleep', start: s, end: e, note, by: state.caregiver };
+      state.logs.push(newRec);
+      closeSheet(); renderRecord();
+      showToast(`已记录 · 睡眠 ${durText(e - s)}`, {
+        act: '撤销',
+        onAct: () => { state.logs = state.logs.filter((l) => l.id !== newRec.id); renderRecord(); },
+      });
+    }
+  });
+  const delBtn = $('#slDel', root);
+  if (delBtn) bindDelete(delBtn, () => {
+    state.logs = state.logs.filter((l) => l.id !== rec.id);
+    closeSheet(); renderRecord(); showToast('已删除');
+  });
+}
+
+/* ---------------- 排泄弹层（编辑 / 补全细节） ---------------- */
+function openDiaperSheet(rec) {
+  const editing = !!rec;
+  let dk = rec ? rec.diaperKind : 'poop';
+  const initialTime = rec ? new Date(rec.time) : new Date();
+  const sel = { amount: rec ? rec.amount : '', consistency: rec ? rec.consistency : '', color: rec ? rec.color : '' };
+  const OPTS = {
+    amount: ['少', '中', '多'],
+    consistency: ['稀', '糊状', '成形'],
+    color: ['黄', '绿', '棕', '其他'],
+  };
+  const rowHtml = (field, label) => `
+    <div class="opt-row" data-field="${field}">
+      <span class="o-label">${label}</span>
+      <div class="pill-row">${OPTS[field].map((v) => `<button type="button" class="pill ${sel[field] === v ? 'on' : ''}" data-field="${field}" data-val="${v}">${v}</button>`).join('')}</div>
+    </div>`;
+
+  openSheet(`
+    <div class="sheet-head"><h3>${editing ? '编辑排泄' : '记录排泄'}</h3><button class="icon-btn" data-close type="button" aria-label="关闭">${ic('x')}</button></div>
+    <div class="seg" id="dpSeg">
+      ${Object.keys(DIAPER_T).map((k) => `<button type="button" data-val="${k}" class="${dk === k ? 'on' : ''}">${k === 'both' ? '都有' : DIAPER_T[k]}</button>`).join('')}
+    </div>
+    ${timeRowHtml('dp', '时间', initialTime)}
+    <div class="opt-block" id="dpOpts">
+      <div class="opt-title">补充细节（可选）</div>
+      ${rowHtml('amount', '量')}
+      <div id="dpPoopRows">
+        ${rowHtml('consistency', '性状')}
+        ${rowHtml('color', '颜色')}
+      </div>
+    </div>
+    <div class="field-row"><span class="f-label">备注</span><input type="text" id="dpNote" placeholder="可选" value="${esc(rec && rec.note ? rec.note : '')}"></div>
+    <button type="button" class="btn btn-diaper" id="dpSave"></button>
+    ${editing ? `<div class="sheet-meta">记录人 · ${esc(rec.by)}</div><button type="button" class="btn-text-danger" id="dpDel">删除这条记录</button>` : ''}
+  `);
+  bindClose();
+  const root = $('#sheet');
+  const refresh = () => {
+    $('#dpSave', root).textContent = `${editing ? '保存修改' : '保存'} · ${DIAPER_T[dk]}`;
+    $('#dpPoopRows', root).style.display = dk === 'piss' ? 'none' : '';
+  };
+  $$('#dpSeg button', root).forEach((b) => b.addEventListener('click', () => {
+    dk = b.dataset.val;
+    $$('#dpSeg button', root).forEach((x) => x.classList.toggle('on', x === b));
+    refresh();
+  }));
+  $$('#dpOpts .pill', root).forEach((p) => p.addEventListener('click', () => {
+    const f = p.dataset.field, v = p.dataset.val;
+    sel[f] = sel[f] === v ? '' : v;
+    $$(`#dpOpts .pill[data-field="${f}"]`, root).forEach((x) => x.classList.toggle('on', x.dataset.val === sel[f]));
+  }));
+  const tpDp = mountTimePicker(root, 'dp', initialTime);
+  refresh();
+
+  $('#dpSave', root).addEventListener('click', () => {
+    const time = tpDp.get();
+    const note = $('#dpNote', root).value.trim();
+    const data = { diaperKind: dk, time, note, amount: sel.amount, consistency: dk === 'piss' ? '' : sel.consistency, color: dk === 'piss' ? '' : sel.color };
+    if (editing) {
+      Object.assign(rec, data);
+      closeSheet(); renderRecord(); showToast(`已更新 · ${DIAPER_T[dk]}`);
+    } else {
+      const newRec = Object.assign({ id: nid(), kind: 'diaper', by: state.caregiver }, data);
+      state.logs.push(newRec);
+      closeSheet(); renderRecord();
+      showToast(`已记录 · ${DIAPER_T[dk]}`, {
+        act: '撤销',
+        onAct: () => { state.logs = state.logs.filter((l) => l.id !== newRec.id); renderRecord(); },
+      });
+    }
+  });
+  const delBtn = $('#dpDel', root);
+  if (delBtn) bindDelete(delBtn, () => {
+    state.logs = state.logs.filter((l) => l.id !== rec.id);
+    closeSheet(); renderRecord(); showToast('已删除');
+  });
+}
+
+/* ---------------- 清单 ---------------- */
+const activeList = () => state.lists.find((l) => l.id === state.activeListId) || state.lists[0];
+
+function renderLists() {
+  $('#listChips').innerHTML = state.lists.map((l) => {
+    const done = l.items.filter((i) => i.checked).length;
+    return `<button type="button" class="lchip ${l.id === state.activeListId ? 'on' : ''}" data-list="${l.id}">${esc(l.name)}<small>${done}/${l.items.length}</small></button>`;
+  }).join('') + `<button type="button" class="lchip new" id="btnNewList">${ic('plus')}新建清单</button>`;
+
+  $$('#listChips .lchip[data-list]').forEach((b) => b.addEventListener('click', () => {
+    state.activeListId = b.dataset.list;
+    renderLists();
+  }));
+  $('#btnNewList').addEventListener('click', openNewListSheet);
+
+  const list = activeList();
+  const delBtn = $('#btnDeleteList');
+  if (!list) {
+    $('#pbarFill').style.width = '0%';
+    $('#pbarText').textContent = '还没有清单';
+    delBtn.hidden = true;
+    $('#todoList').innerHTML = `<li class="tl-empty">还没有清单，点上面「新建清单」。</li>`;
+    return;
+  }
+  delBtn.hidden = false;
+  delBtn.onclick = () => openDeleteListSheet(list);
+  const done = list.items.filter((i) => i.checked).length;
+  const total = list.items.length;
+  $('#pbarFill').style.width = total ? `${Math.round((done / total) * 100)}%` : '0%';
+  $('#pbarText').innerHTML = total ? `已备齐 <b>${done}</b> / ${total}` : '清单还是空的';
+
+  const sorted = list.items.slice().sort((a, b) => {
+    if (a.checked !== b.checked) return a.checked ? 1 : -1;
+    if (a.checked && b.checked) return (b.checkedAt ? b.checkedAt.getTime() : 0) - (a.checkedAt ? a.checkedAt.getTime() : 0);
+    return 0;
+  });
+
+  $('#todoList').innerHTML = sorted.map((it) => `
+    <li class="todo ${it.checked ? 'done' : ''}">
+      <button type="button" class="check" data-check="${it.id}" role="checkbox" aria-checked="${it.checked}" aria-label="${esc(it.title)}">
+        <i>${ic('check')}</i>
+      </button>
+      <button type="button" class="todo-body" data-edit="${it.id}">
+        <span class="todo-title">${esc(it.title)}${it.qty ? `<span class="qty">${esc(it.qty)}</span>` : ''}</span>
+        ${it.checked
+          ? `<span class="todo-meta">${esc(it.by)} · ${it.checkedAt ? hhmm(it.checkedAt) : ''} 勾选${it.note ? ' · ' + esc(it.note) : ''}</span>`
+          : it.note ? `<span class="todo-meta">${esc(it.note)}</span>` : ''}
+      </button>
+    </li>`).join('') || `<li class="tl-empty">这一份清单还没有条目，点下面「添加条目」。</li>`;
+
+  $$('#todoList [data-check]').forEach((b) => b.addEventListener('click', () => {
+    const it = list.items.find((x) => x.id === Number(b.dataset.check));
+    if (!it) return;
+    it.checked = !it.checked;
+    it.by = it.checked ? state.caregiver : '';
+    it.checkedAt = it.checked ? new Date() : null;
+    renderLists();
+  }));
+  $$('#todoList [data-edit]').forEach((b) => b.addEventListener('click', () => {
+    const it = list.items.find((x) => x.id === Number(b.dataset.edit));
+    if (it) openItemSheet(it, list.id);
+  }));
+}
+
+$('#btnAddItem').addEventListener('click', () => { if (activeList()) openItemSheet(null, state.activeListId); else openNewListSheet(); });
+
+function openItemSheet(item, listId) {
+  const editing = !!item;
+  openSheet(`
+    <div class="sheet-head"><h3>${editing ? '编辑条目' : '添加条目'}</h3><button class="icon-btn" data-close type="button" aria-label="关闭">${ic('x')}</button></div>
+    <div class="field-row"><span class="f-label" style="width:46px">名称</span><input type="text" id="itTitle" placeholder="要准备什么" value="${editing ? esc(item.title) : ''}"></div>
+    <div class="field-row"><span class="f-label" style="width:46px">数量</span><input type="text" id="itQty" placeholder="可选，如 ×2 包" value="${editing ? esc(item.qty || '') : ''}"></div>
+    <div class="field-row"><span class="f-label" style="width:46px">备注</span><input type="text" id="itNote" placeholder="可选" value="${editing ? esc(item.note || '') : ''}"></div>
+    <button type="button" class="btn btn-primary" id="itSave">${editing ? '保存修改' : '添加'}</button>
+    ${editing ? `<button type="button" class="btn-text-danger" id="itDel">删除这个条目</button>` : ''}
+  `);
+  bindClose();
+  const root = $('#sheet');
+  $('#itSave', root).addEventListener('click', () => {
+    const title = $('#itTitle', root).value.trim();
+    if (!title) { showToast('给条目起个名字'); return; }
+    const qty = $('#itQty', root).value.trim();
+    const note = $('#itNote', root).value.trim();
+    if (editing) {
+      Object.assign(item, { title, qty, note });
+      closeSheet(); renderLists(); showToast('已更新');
+    } else {
+      const list = state.lists.find((l) => l.id === listId) || activeList();
+      list.items.push({ id: nid(), title, qty, note, checked: false, by: '', checkedAt: null });
+      closeSheet(); renderLists(); showToast(`已添加到「${list.name}」`);
+    }
+  });
+  const delBtn = $('#itDel', root);
+  if (delBtn) bindDelete(delBtn, () => {
+    const list = state.lists.find((l) => l.items.some((x) => x.id === item.id));
+    if (list) list.items = list.items.filter((x) => x.id !== item.id);
+    closeSheet(); renderLists(); showToast('已删除');
+  });
+}
+
+function openDeleteListSheet(list) {
+  openSheet(`
+    <div class="sheet-head"><h3>删除这份清单？</h3><button class="icon-btn" data-close type="button" aria-label="关闭">${ic('x')}</button></div>
+    <p class="del-list-text">清单「${esc(list.name)}」${list.items.length ? `和里面的 ${list.items.length} 个条目` : ''}会一起删除，删除后无法恢复。</p>
+    <button type="button" class="btn btn-danger" id="dlConfirm" style="margin-top:16px">删除清单</button>
+    <button type="button" class="btn" data-close style="margin-top:10px;background:var(--surface-2);color:var(--ink)">先留着</button>
+  `);
+  bindClose();
+  $('#dlConfirm').addEventListener('click', () => {
+    state.lists = state.lists.filter((l) => l.id !== list.id);
+    if (state.activeListId === list.id) state.activeListId = state.lists[0] ? state.lists[0].id : null;
+    closeSheet(); renderLists(); showToast(`已删除「${list.name}」`);
+  });
+}
+
+function openNewListSheet() {
+  openSheet(`
+    <div class="sheet-head"><h3>新建清单</h3><button class="icon-btn" data-close type="button" aria-label="关闭">${ic('x')}</button></div>
+    <div class="field-row"><span class="f-label" style="width:46px">名称</span><input type="text" id="nlName" placeholder="例如：出院手续"></div>
+    <button type="button" class="btn btn-primary" id="nlSave">新建</button>
+  `);
+  bindClose();
+  const root = $('#sheet');
+  $('#nlName', root).focus();
+  $('#nlSave', root).addEventListener('click', () => {
+    const name = $('#nlName', root).value.trim();
+    if (!name) { showToast('给清单起个名字'); return; }
+    const l = { id: 'l' + nid(), name, items: [] };
+    state.lists.push(l);
+    state.activeListId = l.id;
+    closeSheet(); renderLists(); showToast(`已新建「${name}」`);
+  });
+}
+
+/* ---------------- 成长 ---------------- */
+function renderGrowth() {
+  const sorted = state.growth.slice().sort((a, b) => (a.date < b.date ? -1 : 1));
+  const last = sorted[sorted.length - 1];
+  if (last) {
+    $('#growthLatest').innerHTML = `
+      <div class="gl-meta"><span>最新测量</span><span>${fmtGDate(last.date)}${last.note ? ' · ' + esc(last.note) : ''} · ${esc(last.by)}</span></div>
+      <div class="gl-grid">
+        <div class="gl-item"><span class="gl-l">体重</span><span class="gl-v">${last.weight != null ? fmtV(last.weight) : '—'}<small>kg</small></span></div>
+        <div class="gl-item"><span class="gl-l">身长</span><span class="gl-v">${last.height != null ? fmtV(last.height) : '—'}<small>cm</small></span></div>
+        <div class="gl-item"><span class="gl-l">头围</span><span class="gl-v">${last.head != null ? fmtV(last.head) : '—'}<small>cm</small></span></div>
+      </div>`;
+  }
+  $('#grCount').textContent = sorted.length ? `共 ${sorted.length} 次` : '';
+  $('#growthList').innerHTML = sorted.slice().reverse().map((g) => `
+    <li><button type="button" class="gr-row" data-gid="${g.id}">
+      <span class="gr-date">${fmtGDate(g.date)}</span>
+      <span class="gr-vals">
+        ${[g.weight != null ? `体重 ${fmtV(g.weight)}kg` : '', g.height != null ? `身长 ${fmtV(g.height)}cm` : '', g.head != null ? `头围 ${fmtV(g.head)}cm` : ''].filter(Boolean).join(' · ')}
+        <small>${esc(g.by)}${g.note ? ' · ' + esc(g.note) : ''}</small>
+      </span>
+      <span class="tl-chev">${ic('chev')}</span>
+    </button></li>`).join('') || `<li class="tl-empty">还没有测量记录，点「记录测量」添一次。</li>`;
+
+  $('#chartSeg').innerHTML = Object.keys(METRICS).map((k) => `<button type="button" role="tab" aria-selected="${state.chartMetric === k}" data-metric="${k}" class="${state.chartMetric === k ? 'on' : ''}">${METRICS[k].label}</button>`).join('');
+  $$('#chartSeg button').forEach((b) => b.addEventListener('click', () => { state.chartMetric = b.dataset.metric; renderGrowth(); }));
+  renderChart();
+
+  $$('#growthList [data-gid]').forEach((b) => b.addEventListener('click', () => {
+    const g = state.growth.find((x) => x.id === Number(b.dataset.gid));
+    if (g) openGrowthSheet(g);
+  }));
+}
+function fmtGDate(s) { const p = s.split('-'); return `${Number(p[1])}月${Number(p[2])}日`; }
+
+function renderChart() {
+  const m = METRICS[state.chartMetric];
+  const pts = state.growth
+    .filter((g) => typeof g[state.chartMetric] === 'number')
+    .slice().sort((a, b) => (a.date < b.date ? -1 : 1))
+    .map((g) => ({ date: g.date, v: g[state.chartMetric] }));
+  const svg = $('#growthChart');
+  if (pts.length < 2) {
+    svg.innerHTML = `<text x="160" y="88" text-anchor="middle" class="ch-empty">至少两次测量后显示曲线</text>`;
+    return;
+  }
+  const W = 320, H = 168, L = 36, R = 18, T = 22, B = 28;
+  const vals = pts.map((p) => p.v);
+  let min = Math.min(...vals), max = Math.max(...vals);
+  const span = Math.max(max - min, 0.5);
+  min -= span * 0.3; max += span * 0.3;
+  const X = (i) => L + (W - L - R) * (i / (pts.length - 1));
+  const Y = (v) => T + (H - T - B) * (1 - (v - min) / (max - min));
+
+  let g = '';
+  for (let i = 0; i <= 3; i++) {
+    const v = min + (max - min) * (i / 3);
+    const y = Y(v).toFixed(1);
+    g += `<line class="ch-grid" x1="${L}" y1="${y}" x2="${W - R}" y2="${y}"/>`;
+    g += `<text class="ch-lab" x="${L - 6}" y="${Number(y) + 3.5}" text-anchor="end">${fmtV(+v.toFixed(1))}</text>`;
+  }
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(p.v).toFixed(1)}`).join(' ');
+  const area = `${line} L${X(pts.length - 1).toFixed(1)} ${H - B} L${X(0).toFixed(1)} ${H - B} Z`;
+  const dots = pts.map((p, i) => `<circle class="ch-dot ${i === pts.length - 1 ? 'last' : ''}" cx="${X(i).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="${i === pts.length - 1 ? 5 : 3.6}"/>`).join('');
+  const lastP = pts[pts.length - 1];
+  const lastLab = `<text class="ch-val" x="${(X(pts.length - 1) - 8).toFixed(1)}" y="${(Y(lastP.v) - 12).toFixed(1)}" text-anchor="end">${fmtV(lastP.v)} ${m.unit}</text>`;
+  const xLabs = `<text class="ch-lab" x="${L}" y="${H - 8}" text-anchor="start">${fmtGDate(pts[0].date)}</text>
+                 <text class="ch-lab" x="${W - R}" y="${H - 8}" text-anchor="end">${fmtGDate(lastP.date)}</text>`;
+
+  svg.innerHTML = `${g}<line class="ch-axis" x1="${L}" y1="${H - B}" x2="${W - R}" y2="${H - B}"/>
+    <path class="ch-area" d="${area}"/><path class="ch-line" d="${line}"/>${dots}${lastLab}${xLabs}`;
+}
+
+$('#btnAddGrowth').addEventListener('click', () => openGrowthSheet(null));
+
+function openGrowthSheet(rec) {
+  const editing = !!rec;
+  const initDate = rec ? rec.date : ymd(new Date());
+  openSheet(`
+    <div class="sheet-head"><h3>${editing ? '编辑测量' : '记录测量'}</h3><button class="icon-btn" data-close type="button" aria-label="关闭">${ic('x')}</button></div>
+    ${dateRowHtml('g', '日期', initDate, { quick: true, maxYear: new Date().getFullYear() })}
+    <div class="field-row"><span class="f-label" style="width:46px">体重</span><input type="number" id="gWeight" inputmode="decimal" step="0.01" min="0" placeholder="可空" value="${rec && rec.weight != null ? rec.weight : ''}"><span class="f-label" style="width:auto">kg</span></div>
+    <div class="field-row"><span class="f-label" style="width:46px">身长</span><input type="number" id="gHeight" inputmode="decimal" step="0.1" min="0" placeholder="可空" value="${rec && rec.height != null ? rec.height : ''}"><span class="f-label" style="width:auto">cm</span></div>
+    <div class="field-row"><span class="f-label" style="width:46px">头围</span><input type="number" id="gHead" inputmode="decimal" step="0.1" min="0" placeholder="可空" value="${rec && rec.head != null ? rec.head : ''}"><span class="f-label" style="width:auto">cm</span></div>
+    <div class="field-row"><span class="f-label">备注</span><input type="text" id="gNote" placeholder="可选，如 满月体检" value="${editing ? esc(rec.note || '') : ''}"></div>
+    <button type="button" class="btn btn-growth" id="gSave">${editing ? '保存修改' : '保存'}</button>
+    ${editing ? `<div class="sheet-meta">记录人 · ${esc(rec.by)}</div><button type="button" class="btn-text-danger" id="gDel">删除这条记录</button>` : ''}
+  `);
+  bindClose();
+  const root = $('#sheet');
+  const dpG = mountDatePicker(root, 'g', initDate, { quick: true, maxYear: new Date().getFullYear() });
+  const num = (id) => { const v = $(id, root).value.trim(); if (v === '') return null; const n = Number(v); return Number.isFinite(n) ? Math.round(n * 100) / 100 : null; };
+  $('#gSave', root).addEventListener('click', () => {
+    const data = {
+      date: dpG.get(),
+      weight: num('#gWeight'), height: num('#gHeight'), head: num('#gHead'),
+      note: $('#gNote', root).value.trim(),
+    };
+    if (data.weight == null && data.height == null && data.head == null) { showToast('至少填一项：体重 / 身长 / 头围'); return; }
+    if (editing) {
+      Object.assign(rec, data);
+      closeSheet(); renderGrowth(); showToast('已更新测量');
+    } else {
+      const newRec = Object.assign({ id: nid(), by: state.caregiver }, data);
+      state.growth.push(newRec);
+      closeSheet(); renderGrowth();
+      showToast('已记录测量', {
+        act: '撤销',
+        onAct: () => { state.growth = state.growth.filter((g) => g.id !== newRec.id); renderGrowth(); },
+      });
+    }
+  });
+  const delBtn = $('#gDel', root);
+  if (delBtn) bindDelete(delBtn, () => {
+    state.growth = state.growth.filter((g) => g.id !== rec.id);
+    closeSheet(); renderGrowth(); showToast('已删除');
+  });
+}
+
+/* ============================================================
+   健康：疫苗（国家免疫规划程序 2021 年版）+ 用药 + 站内提醒
+   ============================================================ */
+
+/* 日期小工具 */
+function ymd(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+function parseYMD(s) { const p = s.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+function addMonths(date, m) {
+  const d = new Date(date.getTime());
+  const day = d.getDate();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + m);
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(day, last));
+  return d;
+}
+/** 返回 b - a 的天数差（按本地零点算） */
+function dayDiff(a, b) {
+  const x = new Date(a); x.setHours(0, 0, 0, 0);
+  const y = new Date(b); y.setHours(0, 0, 0, 0);
+  return Math.round((y - x) / 86400000);
+}
+function relDayLabel(d) {
+  const n = dayDiff(new Date(), d);
+  if (n === 0) return '今天';
+  if (n === 1) return '明天';
+  if (n === -1) return '昨天';
+  return `${d.getMonth() + 1}月${d.getDate()}日`;
+}
+
+/* 儿童免疫规划程序（2021 年版，国家免疫规划疫苗） */
+const VAX_PROGRAM = [
+  { id: 'hepb1', age: '出生', months: 0, name: '乙肝疫苗', dose: 1 },
+  { id: 'bcg', age: '出生', months: 0, name: '卡介苗', dose: 1 },
+  { id: 'hepb2', age: '1月龄', months: 1, name: '乙肝疫苗', dose: 2 },
+  { id: 'ipv1', age: '2月龄', months: 2, name: '脊灰灭活疫苗', dose: 1 },
+  { id: 'ipv2', age: '3月龄', months: 3, name: '脊灰灭活疫苗', dose: 2 },
+  { id: 'dtap1', age: '3月龄', months: 3, name: '百白破疫苗', dose: 1 },
+  { id: 'bopv3', age: '4月龄', months: 4, name: '脊灰减毒活疫苗', dose: 3 },
+  { id: 'dtap2', age: '4月龄', months: 4, name: '百白破疫苗', dose: 2 },
+  { id: 'dtap3', age: '5月龄', months: 5, name: '百白破疫苗', dose: 3 },
+  { id: 'hepb3', age: '6月龄', months: 6, name: '乙肝疫苗', dose: 3 },
+  { id: 'mpsva1', age: '6月龄', months: 6, name: 'A群流脑多糖疫苗', dose: 1 },
+  { id: 'mmr1', age: '8月龄', months: 8, name: '麻腮风疫苗', dose: 1 },
+  { id: 'jel1', age: '8月龄', months: 8, name: '乙脑减毒活疫苗', dose: 1 },
+  { id: 'mpsva2', age: '9月龄', months: 9, name: 'A群流脑多糖疫苗', dose: 2 },
+  { id: 'dtap4', age: '18月龄', months: 18, name: '百白破疫苗', dose: 4 },
+  { id: 'mmr2', age: '18月龄', months: 18, name: '麻腮风疫苗', dose: 2 },
+  { id: 'hepal', age: '18月龄', months: 18, name: '甲肝减毒活疫苗', dose: 1 },
+  { id: 'jel2', age: '2岁', months: 24, name: '乙脑减毒活疫苗', dose: 2 },
+  { id: 'mpsvac1', age: '3岁', months: 36, name: 'A群C群流脑多糖疫苗', dose: 1 },
+  { id: 'bopv4', age: '4岁', months: 48, name: '脊灰减毒活疫苗', dose: 4 },
+  { id: 'dt', age: '6岁', months: 72, name: '白破疫苗', dose: 1 },
+  { id: 'mpsvac2', age: '6岁', months: 72, name: 'A群C群流脑多糖疫苗', dose: 2 },
+];
+
+function ageWeeksDays(birthStr, ref = new Date()) {
+  if (!birthStr) return '';
+  const days = dayDiff(parseYMD(birthStr), startOfDay(ref));
+  if (days < 0) return '';
+  return `${Math.floor(days / 7)} 周 ${days % 7} 天`;
+}
+
+function ageText(birth) {
+  const now = new Date();
+  if (now < birth) return '';
+  let y = now.getFullYear() - birth.getFullYear();
+  let m = now.getMonth() - birth.getMonth();
+  let d = now.getDate() - birth.getDate();
+  if (d < 0) { m -= 1; d += new Date(now.getFullYear(), now.getMonth(), 0).getDate(); }
+  if (m < 0) { y -= 1; m += 12; }
+  if (y > 0) return `${y} 岁 ${m} 个月`;
+  if (m > 0) return `${m} 个月 ${d} 天`;
+  return `${Math.max(d, 0)} 天`;
+}
+
+function vaxStatus(item) {
+  if (!hasVaxPlan()) return { key: 'na', chip: '', detail: '' };
+  const rec = state.vaxRecords.find((v) => v.itemId === item.id);
+  if (rec) {
+    return { key: 'done', chip: '已接种', detail: `已接种 · ${fmtGDate(rec.date)} · ${rec.by}${rec.site ? ' · ' + rec.site : ''}`, rec };
+  }
+  const due = addMonths(parseYMD(state.baby.birthDate), item.months);
+  const n = dayDiff(new Date(), due); // 正数 = 还有几天到期
+  const detail = `应种 ${fmtGDate(ymd(due))}`;
+  if (n < 0) return { key: 'over', chip: `逾期 ${-n} 天`, detail };
+  if (n === 0) return { key: 'due', chip: '今天', detail };
+  if (n <= 7) return { key: 'soon', chip: `${n} 天后`, detail };
+  return { key: 'todo', chip: '', detail };
+}
+
+/** 疫苗计划是否生效：填了出生日期，且宝宝已经出生（未出生 / 未填 → 不排计划、不出提醒） */
+function hasVaxPlan() {
+  if (!state.baby.birthDate) return false;
+  return parseYMD(state.baby.birthDate) <= startOfDay();
+}
+
+function renderVax() {
+  const birth = state.baby.birthDate ? parseYMD(state.baby.birthDate) : null;
+  const hasPlan = hasVaxPlan();
+  const doneCount = VAX_PROGRAM.filter((it) => state.vaxRecords.some((v) => v.itemId === it.id)).length;
+  $('#vaxHead').innerHTML = `
+    <span class="vx-head-ic">${ic('syringe')}</span>
+    <span class="vx-head-main">
+      <span class="vx-birth">${birth ? `宝宝生日 ${fmtGDate(state.baby.birthDate)}<small>${ageText(birth)}</small>` : '还没设置宝宝出生日期'}</span>
+      <span class="vx-note">${birth ? `按《国家免疫规划疫苗儿童免疫程序（2021 年版）》推算 · 已接种 ${doneCount} / ${VAX_PROGRAM.length} 剂` : '设置后按国家免疫规划自动排出应种时间；不设置就不提醒'}</span>
+    </span>
+    <button type="button" class="ghost-chip" id="btnBirth">${birth ? '改生日' : '去设置'}</button>`;
+  $('#btnBirth').addEventListener('click', () => openBirthdaySheet());
+
+  const custom = state.vaxRecords.filter((v) => !v.itemId);
+  const progRows = hasPlan ? VAX_PROGRAM.map((it) => {
+    const st = vaxStatus(it);
+    return `<li><button type="button" class="vx-row ${st.key === 'done' ? 'is-done' : ''}" data-vx="${it.id}">
+      <span class="vx-age">${it.age}</span>
+      <span style="min-width:0"><span class="vx-name">${esc(it.name)}<span class="vx-dose">第 ${it.dose} 剂</span></span><span class="vx-sub">${st.detail}</span></span>
+      ${st.chip ? `<span class="vx-st ${st.key}">${st.chip}</span>` : '<span></span>'}
+    </button></li>`;
+  }).join('') : `<li class="tl-empty">${birth ? '宝宝还没出生，出生后按生日排出疫苗计划。' : '设置出生日期后，这里会出现按月龄排列的疫苗计划。'}</li>`;
+  const customRows = custom.map((v) => `
+    <li><button type="button" class="vx-row is-done" data-vxr="${v.id}">
+      <span class="vx-age">自选</span>
+      <span style="min-width:0"><span class="vx-name">${esc(v.name)}<span class="vx-dose">第 ${v.dose} 剂</span></span><span class="vx-sub">已接种 · ${fmtGDate(v.date)} · ${esc(v.by)}${v.note ? ' · ' + esc(v.note) : ''}</span></span>
+      <span class="vx-st done">已接种</span>
+    </button></li>`).join('');
+  $('#vaxList').innerHTML = progRows + customRows;
+
+  $$('#vaxList [data-vx]').forEach((b) => b.addEventListener('click', () => {
+    const it = VAX_PROGRAM.find((x) => x.id === b.dataset.vx);
+    if (it) openVaxSheet(it);
+  }));
+  $$('#vaxList [data-vxr]').forEach((b) => b.addEventListener('click', () => {
+    const r = state.vaxRecords.find((x) => x.id === Number(b.dataset.vxr));
+    if (r) openVaxSheet(r);
+  }));
+}
+$('#btnAddVax').addEventListener('click', () => openVaxSheet(null));
+
+/** 接种记录/编辑弹层：target 可以是程序条目、已有记录或 null（新增自选疫苗） */
+function openVaxSheet(target) {
+  let item = null, rec = null;
+  if (target && target.months !== undefined && target.dose !== undefined && target.id && typeof target.id === 'string') {
+    item = VAX_PROGRAM.find((x) => x.id === target.id) || null;
+    rec = state.vaxRecords.find((v) => v.itemId === item.id) || null;
+  } else if (target && typeof target.id === 'number') {
+    rec = target;
+    item = rec.itemId ? VAX_PROGRAM.find((x) => x.id === rec.itemId) || null : null;
+  }
+  const editing = !!rec;
+  const locked = !!item; // 规划内疫苗：名称与剂次固定
+  const nameVal = rec ? rec.name : item ? item.name : '';
+  const doseVal = rec ? rec.dose : item ? item.dose : 1;
+  const dateVal = rec ? rec.date : ymd(new Date());
+
+  openSheet(`
+    <div class="sheet-head"><h3>${editing ? '接种记录' : item ? '记录接种' : '添加疫苗记录'}</h3><button class="icon-btn" data-close type="button" aria-label="关闭">${ic('x')}</button></div>
+    ${locked ? `
+      <div class="vx-head" style="margin-top:0;box-shadow:none">
+        <span class="vx-head-ic">${ic('syringe')}</span>
+        <span class="vx-head-main">
+          <span class="vx-birth">${esc(item.name)}<small>第 ${item.dose} 剂 · ${item.age}</small></span>
+          <span class="vx-note">应种时间按宝宝生日推算</span>
+        </span>
+      </div>` : `
+      <div class="field-row"><span class="f-label">名称</span><input type="text" id="vxName" placeholder="如 13 价肺炎疫苗" value="${esc(nameVal)}"></div>
+      <div class="field-row"><span class="f-label">剂次</span><input type="number" id="vxDose" min="1" max="10" step="1" value="${Number(doseVal) || 1}" style="max-width:80px;margin-left:auto"></div>`}
+    ${dateRowHtml('vx', '日期', dateVal, { quick: true, maxYear: new Date().getFullYear() })}
+    <div class="field-row"><span class="f-label" style="width:46px">接种点</span><input type="text" id="vxSite" placeholder="可选，如 市妇幼" value="${esc(rec && rec.site ? rec.site : '')}"></div>
+    <div class="field-row"><span class="f-label">备注</span><input type="text" id="vxNote" placeholder="可选，如 批号 / 反应" value="${esc(rec && rec.note ? rec.note : '')}"></div>
+    <button type="button" class="btn btn-vax" id="vxSave">${editing ? '保存修改' : (item ? '记录接种 · ' + item.name : '保存')}</button>
+    ${editing ? `<div class="sheet-meta">记录人 · ${esc(rec.by)}</div><button type="button" class="btn-text-danger" id="vxDel">删除这条记录</button>` : ''}
+  `);
+  bindClose();
+  const root = $('#sheet');
+  const dpVx = mountDatePicker(root, 'vx', dateVal, { quick: true, maxYear: new Date().getFullYear() });
+  $('#vxSave', root).addEventListener('click', () => {
+    const date = dpVx.get();
+    const site = $('#vxSite', root).value.trim();
+    const note = $('#vxNote', root).value.trim();
+    let name = item ? item.name : '';
+    let dose = item ? item.dose : 1;
+    if (!locked) {
+      name = $('#vxName', root).value.trim();
+      dose = Math.max(1, Math.round(Number($('#vxDose', root).value) || 1));
+      if (!name) { showToast('先填疫苗名称'); return; }
+    }
+    if (editing) {
+      Object.assign(rec, { date, site, note });
+      if (!locked) Object.assign(rec, { name, dose });
+      closeSheet(); renderVax(); renderReminders(); showToast(`已更新 · ${name} 第 ${dose} 剂`);
+    } else {
+      const nr = { id: nid(), itemId: item ? item.id : null, name, dose, date, site, note, by: state.caregiver };
+      state.vaxRecords.push(nr);
+      closeSheet(); renderVax(); renderReminders();
+      showToast(`已记录 · ${name} 第 ${dose} 剂`, {
+        act: '撤销',
+        onAct: () => { state.vaxRecords = state.vaxRecords.filter((v) => v.id !== nr.id); renderVax(); renderReminders(); },
+      });
+    }
+  });
+  const delBtn = $('#vxDel', root);
+  if (delBtn) bindDelete(delBtn, () => {
+    state.vaxRecords = state.vaxRecords.filter((v) => v.id !== rec.id);
+    closeSheet(); renderVax(); renderReminders(); showToast('已删除接种记录');
+  });
+}
+
+function openBirthdaySheet(opts = {}) {
+  const cy = new Date().getFullYear();
+  const cur = state.baby.birthDate || ymd(new Date());
+  const dpOpts = { quick: false, minYear: cy - 3, maxYear: cy, labelFull: true };
+  openSheet(`
+    <div class="sheet-head"><h3>宝宝出生日期</h3><button class="icon-btn" data-close type="button" aria-label="关闭">${ic('x')}</button></div>
+    ${dateRowHtml('bd', '生日', cur, dpOpts)}
+    <p class="set-note">用来在首页显示「宝宝今天几周几天」，也用来推算疫苗应种时间。还没出生可以先不填。</p>
+    <button type="button" class="btn btn-vax" id="bdSave">保存</button>
+    ${state.baby.birthDate ? `<button type="button" class="btn-text-danger" id="bdClear">清空（还没出生）</button>` : ''}
+  `);
+  bindClose();
+  const root = $('#sheet');
+  const dpBd = mountDatePicker(root, 'bd', cur, dpOpts);
+  const apply = (v, msg) => {
+    state.baby.birthDate = v;
+    closeSheet();
+    renderAll();
+    if (opts.fromSettings) openSettingsSheet();
+    showToast(msg);
+  };
+  $('#bdSave', root).addEventListener('click', () => apply(dpBd.get(), '已更新宝宝出生日期'));
+  const clearBtn = $('#bdClear', root);
+  if (clearBtn) clearBtn.addEventListener('click', () => apply('', '已清空出生日期'));
+}
+
+/* ---------------- 用药记录 & 用药提醒 ---------------- */
+function remNextText(d) {
+  const diff = d.getTime() - Date.now();
+  const m = Math.round(Math.abs(diff) / 60000);
+  let rel;
+  if (diff >= 0) rel = m < 1 ? '马上到时间' : m < 60 ? `还有 ${m} 分钟` : `还有 ${Math.floor(m / 60)} 小时${m % 60 ? ' ' + (m % 60) + ' 分' : ''}`;
+  else rel = m < 60 ? `已超 ${m} 分钟` : `已超 ${Math.floor(m / 60)} 小时`;
+  return { when: `${relDayLabel(d)} ${hhmm(d)}`, rel };
+}
+
+function renderMed() {
+  const active = state.medReminders.filter((r) => r.active);
+  $('#medReminders').innerHTML = active.length ? active.map((r) => {
+    const nx = remNextText(r.nextAt);
+    return `<div class="mr-card">
+      <div class="mr-top">
+        <span class="mr-ic">${ic('pill')}</span>
+        <span class="mr-name">${esc(r.drug)} ${esc(r.dose)}<small>每 ${r.intervalHours} 小时提醒 · 下次 ${nx.when}（${nx.rel}）</small></span>
+      </div>
+      <div class="mr-acts">
+        <button type="button" class="take" data-mr-take="${r.id}">已服</button>
+        <button type="button" class="skip" data-mr-skip="${r.id}">跳过这次</button>
+        <button type="button" class="stop" data-mr-stop="${r.id}">停止提醒</button>
+      </div>
+    </div>`;
+  }).join('') : `<div class="empty-note">没有进行中的用药提醒。<br>记录用药时打开「定时提醒」，首页会按间隔提示。</div>`;
+  bindReminderButtons($('#medReminders'));
+
+  const meds = state.logs.filter((l) => l.kind === 'med').sort((a, b) => b.time - a.time);
+  $('#medCount').textContent = meds.length ? `共 ${meds.length} 次` : '';
+      $('#medList').innerHTML = meds.map((l) => `
+    <li><button type="button" class="gr-row" data-med="${l.id}">
+      <span class="gr-date" style="width:46px">${hhmm(l.time)}</span>
+      <span class="gr-vals">${esc(l.drug)}${l.dose ? ' · ' + esc(l.dose) : ''}<small>${relDayLabel(l.time)} · ${esc(l.by)}${l.note ? ' · ' + esc(l.note) : ''}</small></span>
+      <span class="tl-chev">${ic('chev')}</span>
+    </button></li>`).join('') || `<li class="tl-empty">还没有用药记录。</li>`;
+  $$('#medList [data-med]').forEach((b) => b.addEventListener('click', () => {
+    const l = state.logs.find((x) => x.id === Number(b.dataset.med));
+    if (l) openMedSheet(l);
+  }));
+}
+
+function bindReminderButtons(rootEl) {
+  $$('[data-mr-take]', rootEl).forEach((b) => b.addEventListener('click', () => {
+    const r = state.medReminders.find((x) => x.id === Number(b.dataset.mrTake));
+    if (r) takeMedReminder(r);
+  }));
+  $$('[data-mr-skip]', rootEl).forEach((b) => b.addEventListener('click', () => {
+    const r = state.medReminders.find((x) => x.id === Number(b.dataset.mrSkip));
+    if (r) skipMedReminder(r);
+  }));
+  $$('[data-mr-stop]', rootEl).forEach((b) => b.addEventListener('click', () => {
+    const r = state.medReminders.find((x) => x.id === Number(b.dataset.mrStop));
+    if (r) stopMedReminder(r);
+  }));
+}
+
+function refreshMedUI() { renderRecord(); renderMed(); renderReminders(); }
+
+function takeMedReminder(r) {
+  const prevNext = new Date(r.nextAt);
+  const when = new Date();
+  const log = { id: nid(), kind: 'med', time: when, drug: r.drug, dose: r.dose, note: '', by: state.caregiver };
+  state.logs.push(log);
+  r.nextAt = new Date(when.getTime() + r.intervalHours * 3600 * 1000);
+  refreshMedUI();
+  showToast(`已服 · ${r.drug} · 下次 ${relDayLabel(r.nextAt)} ${hhmm(r.nextAt)}`, {
+    act: '撤销',
+    onAct: () => {
+      r.nextAt = prevNext;
+      state.logs = state.logs.filter((l) => l.id !== log.id);
+      refreshMedUI();
+    },
+  });
+}
+function skipMedReminder(r) {
+  const prevNext = new Date(r.nextAt);
+  r.nextAt = new Date(r.nextAt.getTime() + r.intervalHours * 3600 * 1000);
+  refreshMedUI();
+  showToast(`已跳过这次 · 下次 ${relDayLabel(r.nextAt)} ${hhmm(r.nextAt)}`, {
+    act: '撤销',
+    onAct: () => { r.nextAt = prevNext; refreshMedUI(); },
+  });
+}
+function stopMedReminder(r) {
+  r.active = false;
+  refreshMedUI();
+  showToast(`已停止提醒 · ${r.drug}`, {
+    act: '撤销',
+    onAct: () => { r.active = true; refreshMedUI(); },
+  });
+}
+
+function openMedSheet(rec) {
+  const editing = !!rec;
+  const initialTime = rec ? new Date(rec.time) : new Date();
+  const QUICK = ['布洛芬混悬液', '对乙酰氨基酚滴剂', '维生素D3滴剂', '益生菌', '西甲硅油'];
+  openSheet(`
+    <div class="sheet-head"><h3>${editing ? '编辑用药' : '记录用药'}</h3><button class="icon-btn" data-close type="button" aria-label="关闭">${ic('x')}</button></div>
+    ${editing ? '' : `<div class="med-quick">${QUICK.map((q) => `<button type="button" class="pill" data-quick-drug="${q}">${q}</button>`).join('')}</div>`}
+    <div class="field-row"><span class="f-label">药品</span><input type="text" id="medDrug" placeholder="药名" value="${esc(rec ? rec.drug : '')}"></div>
+    <div class="field-row"><span class="f-label">剂量</span><input type="text" id="medDose" placeholder="如 2.5 ml / 1 滴 / 半袋" value="${esc(rec ? rec.dose : '')}"></div>
+    ${timeRowHtml('med', '时间', initialTime, { days: [-1, 0, 1] })}
+    ${editing ? '' : `
+    <div class="med-rem-box">
+      <div class="med-rem-cap"><span>定时提醒<small>保存后首页出现提醒条</small></span><button type="button" class="toggle" id="medRemToggle" role="switch" aria-checked="false" aria-label="定时提醒"></button></div>
+      <div class="med-rem-opts" id="medRemOpts" hidden>
+        <div class="pill-row" id="medIntRow" style="margin:0">
+          ${[4, 6, 8, 12, 24].map((h) => `<button type="button" class="pill ${h === 6 ? 'on' : ''}" data-int="${h}">每 ${h} 小时</button>`).join('')}
+        </div>
+      </div>
+    </div>`}
+    <div class="field-row"><span class="f-label">备注</span><input type="text" id="medNote" placeholder="可选，如 体温 38.5℃" value="${esc(rec && rec.note ? rec.note : '')}"></div>
+    <button type="button" class="btn btn-med" id="medSave">${editing ? '保存修改' : '保存'}</button>
+    ${editing ? `<div class="sheet-meta">记录人 · ${esc(rec.by)}</div><button type="button" class="btn-text-danger" id="medDel">删除这条记录</button>` : ''}
+  `);
+  bindClose();
+  const root = $('#sheet');
+  const tpMed = mountTimePicker(root, 'med', initialTime);
+  $$('[data-quick-drug]', root).forEach((b) => b.addEventListener('click', () => {
+    $('#medDrug', root).value = b.dataset.quickDrug;
+    $$('[data-quick-drug]', root).forEach((x) => x.classList.toggle('on', x === b));
+  }));
+  let remOn = false, interval = 6;
+  const toggle = $('#medRemToggle', root);
+  if (toggle) {
+    toggle.addEventListener('click', () => {
+      remOn = !remOn;
+      toggle.classList.toggle('on', remOn);
+      toggle.setAttribute('aria-checked', String(remOn));
+      $('#medRemOpts', root).hidden = !remOn;
+    });
+    $$('#medIntRow .pill', root).forEach((b) => b.addEventListener('click', () => {
+      interval = Number(b.dataset.int);
+      $$('#medIntRow .pill', root).forEach((x) => x.classList.toggle('on', x === b));
+    }));
+  }
+  $('#medSave', root).addEventListener('click', () => {
+    const drug = $('#medDrug', root).value.trim();
+    const dose = $('#medDose', root).value.trim();
+    if (!drug) { showToast('先填药名'); return; }
+    const time = tpMed.get();
+    const note = $('#medNote', root).value.trim();
+    const dayPrefix = sameDay(time, new Date()) ? '' : `${relDayLabel(time)} ${hhmm(time)} · `;
+    if (editing) {
+      Object.assign(rec, { drug, dose, time, note });
+      closeSheet(); renderRecord(); renderMed(); renderReminders();
+      showToast(`已更新 · ${dayPrefix}${drug}${dose ? ' ' + dose : ''}`);
+    } else {
+      const newRec = { id: nid(), kind: 'med', time, drug, dose, note, by: state.caregiver };
+      state.logs.push(newRec);
+      let newRem = null;
+      if (remOn) {
+        newRem = { id: nid(), drug, dose, intervalHours: interval, nextAt: new Date(time.getTime() + interval * 3600 * 1000), active: true, createdAt: new Date() };
+        state.medReminders.push(newRem);
+      }
+      closeSheet(); renderRecord(); renderMed(); renderReminders();
+      showToast(newRem ? `已记录 · ${dayPrefix}下次 ${relDayLabel(newRem.nextAt)} ${hhmm(newRem.nextAt)} 提醒` : `已记录 · ${dayPrefix}${drug}${dose ? ' ' + dose : ''}`, {
+        act: '撤销',
+        onAct: () => {
+          state.logs = state.logs.filter((l) => l.id !== newRec.id);
+          if (newRem) state.medReminders = state.medReminders.filter((r) => r.id !== newRem.id);
+          renderRecord(); renderMed(); renderReminders();
+        },
+      });
+    }
+  });
+  const delBtn = $('#medDel', root);
+  if (delBtn) bindDelete(delBtn, () => {
+    state.logs = state.logs.filter((l) => l.id !== rec.id);
+    closeSheet(); renderRecord(); renderMed(); renderReminders(); showToast('已删除用药记录');
+  });
+}
+$('#btnAddMed').addEventListener('click', () => openMedSheet(null));
+
+function openReminderSheet(rem) {
+  const nx = remNextText(rem.nextAt);
+  openSheet(`
+    <div class="sheet-head"><h3>用药提醒</h3><button class="icon-btn" data-close type="button" aria-label="关闭">${ic('x')}</button></div>
+    <div class="mr-card" style="box-shadow:none;margin-top:0">
+      <div class="mr-top">
+        <span class="mr-ic">${ic('pill')}</span>
+        <span class="mr-name">${esc(rem.drug)} ${esc(rem.dose)}<small>每 ${rem.intervalHours} 小时 · 下次 ${nx.when}（${nx.rel}）</small></span>
+      </div>
+      <div class="mr-acts">
+        <button type="button" class="take" id="rsTake">已服 · 记一条</button>
+        <button type="button" class="skip" id="rsSkip">跳过这次</button>
+      </div>
+    </div>
+    <button type="button" class="btn-text-danger" id="rsStop">停止这个提醒</button>
+  `);
+  bindClose();
+  const root = $('#sheet');
+  $('#rsTake', root).addEventListener('click', () => { closeSheet(); takeMedReminder(rem); });
+  $('#rsSkip', root).addEventListener('click', () => { closeSheet(); skipMedReminder(rem); });
+  $('#rsStop', root).addEventListener('click', () => { closeSheet(); stopMedReminder(rem); });
+}
+
+/** 首页提醒条：只在今天视图、且确实有进行中用药提醒或到期的疫苗计划时才展示 */
+function renderReminders() {
+  const box = $('#homeRem');
+  if (!isTodayView()) { box.hidden = true; box.innerHTML = ''; return; }
+  const rows = [];
+
+  state.medReminders.filter((r) => r.active).forEach((r) => {
+    const nx = remNextText(r.nextAt);
+    rows.push(`<div class="rem-card">
+      <button type="button" class="rem-main" data-rem-open="${r.id}">
+        <span class="rem-ic med">${ic('pill')}</span>
+        <span style="min-width:0"><span class="rem-t">用药 · ${esc(r.drug)} ${esc(r.dose)}</span><span class="rem-d">下次 ${nx.when} · ${nx.rel}</span></span>
+      </button>
+      <button type="button" class="rem-act" data-mr-take="${r.id}">已服</button>
+    </div>`);
+  });
+
+  if (hasVaxPlan()) {
+    const dueVax = VAX_PROGRAM.map((it) => ({ it, st: vaxStatus(it) })).filter((x) => ['over', 'due', 'soon'].includes(x.st.key));
+    dueVax.slice(0, 2).forEach(({ it, st }) => {
+      rows.push(`<div class="rem-card ${st.key === 'over' ? 'warn' : ''}">
+        <button type="button" class="rem-main" data-vax-go="1">
+          <span class="rem-ic vax">${ic('syringe')}</span>
+          <span style="min-width:0"><span class="rem-t">疫苗 · ${esc(it.name)} 第 ${it.dose} 剂</span><span class="rem-d">${it.age} · ${st.chip ? st.chip + ' · ' : ''}${st.detail}</span></span>
+        </button>
+        <button type="button" class="rem-act vax" data-vax-record="${it.id}">记录</button>
+      </div>`);
+    });
+  }
+
+  box.hidden = rows.length === 0;
+  box.innerHTML = rows.join('');
+  bindReminderButtons(box);
+  $$('[data-rem-open]', box).forEach((b) => b.addEventListener('click', () => {
+    const r = state.medReminders.find((x) => x.id === Number(b.dataset.remOpen));
+    if (r) openReminderSheet(r);
+  }));
+  $$('[data-vax-go]', box).forEach((b) => b.addEventListener('click', () => {
+    setTab('growth'); setHealthView('vax');
+  }));
+  $$('[data-vax-record]', box).forEach((b) => b.addEventListener('click', () => {
+    const it = VAX_PROGRAM.find((x) => x.id === b.dataset.vaxRecord);
+    if (it) openVaxSheet(it);
+  }));
+}
+
+/* 健康页子视图切换：生长 / 疫苗 / 用药 */
+function setHealthView(v) {
+  state.healthView = v;
+  $$('#healthSeg button').forEach((b) => b.classList.toggle('on', b.dataset.hv === v));
+  $$('.hview').forEach((el) => el.classList.toggle('on', el.id === `view-${v}`));
+}
+$$('#healthSeg button').forEach((b) => b.addEventListener('click', () => setHealthView(b.dataset.hv)));
+
+/* ---------------- 记录人 & 设置 ---------------- */
+function renderWho() {
+  $('#whoDot').textContent = state.caregiver.slice(0, 1);
+  $('#whoName').textContent = state.caregiver;
+}
+$('#caregiverBtn').addEventListener('click', openCaregiverSheet);
+
+function openCaregiverSheet() {
+  openSheet(`
+    <div class="sheet-head"><h3>谁在记录</h3><button class="icon-btn" data-close type="button" aria-label="关闭">${ic('x')}</button></div>
+    <div id="cgList">${state.caregivers.map((n) => `
+      <button type="button" class="radio-row ${n === state.caregiver ? 'on' : ''}" data-cg="${esc(n)}">
+        <span class="dot">${ic('check')}</span>${esc(n)}
+      </button>`).join('')}</div>
+    <div class="inline-add">
+      <input type="text" id="cgNew" placeholder="添加记录人，如 外婆" maxlength="10">
+      <button type="button" id="cgAdd">添加</button>
+    </div>
+    <p class="set-note" style="text-align:center">每条记录都会带上记录人的名字，方便夜里交接。</p>
+  `);
+  bindClose();
+  const root = $('#sheet');
+  $$('#cgList .radio-row', root).forEach((b) => b.addEventListener('click', () => {
+    state.caregiver = b.dataset.cg;
+    renderWho(); closeSheet(); showToast(`记录人切换为 ${state.caregiver}`);
+  }));
+  $('#cgAdd', root).addEventListener('click', () => {
+    const name = $('#cgNew', root).value.trim();
+    if (!name) { showToast('先填名字'); return; }
+    if (state.caregivers.includes(name)) { showToast('已经有这个名字了'); return; }
+    state.caregivers.push(name);
+    state.caregiver = name;
+    renderWho(); openCaregiverSheet(); showToast(`已添加并切换为 ${name}`);
+  });
+}
+
+$('#settingsBtn').addEventListener('click', openSettingsSheet);
+
+function openSettingsSheet() {
+  openSheet(`
+    <div class="sheet-head"><h3>设置</h3><button class="icon-btn" data-close type="button" aria-label="关闭">${ic('x')}</button></div>
+    <button type="button" class="set-row" id="setCaregiver">
+      <span><span class="s-t">记录人</span><span class="s-d">当前：${esc(state.caregiver)} · 共 ${state.caregivers.length} 位</span></span>
+      <span class="s-go">管理 ${ic('chev')}</span>
+    </button>
+    <button type="button" class="set-row" id="setBirth">
+      <span><span class="s-t">宝宝出生日期</span><span class="s-d">${state.baby.birthDate ? `${fmtFullDate(state.baby.birthDate)} · 今天 ${ageWeeksDays(state.baby.birthDate) || '—'}` : '还没设置 · 首页不显示周龄，也不出疫苗提醒'}</span></span>
+      <span class="s-go">${state.baby.birthDate ? '修改' : '设置'} ${ic('chev')}</span>
+    </button>
+    <div class="set-row" style="border-bottom:0;padding-bottom:0">
+      <span><span class="s-t">外观</span><span class="s-d">深夜喂奶时用深色，眼睛不累</span></span>
+    </div>
+    <div class="seg seg-three" id="themeSeg" style="margin:2px 0 8px">
+      ${['auto', 'light', 'dark'].map((k) => `<button type="button" data-pref="${k}" class="${state.themePref === k ? 'on' : ''}">${THEME_LABEL[k]}</button>`).join('')}
+    </div>
+    <button type="button" class="set-row" id="setPass">
+      <span><span class="s-t">家庭口令</span><span class="s-d">全家人共用一个口令，已设置</span></span>
+      <span class="s-go">修改 ${ic('chev')}</span>
+    </button>
+    <div class="set-row" style="border-bottom:0;padding-bottom:2px">
+      <span><span class="s-t">导出全部数据</span><span class="s-d">清单、记录、测量一起导出</span></span>
+    </div>
+    <div class="set-actions">
+      <button type="button" class="btn" id="expCsv">导出 CSV</button>
+      <button type="button" class="btn" id="expJson">导出 JSON</button>
+    </div>
+    <div class="set-row" style="border-bottom:0;margin-top:6px">
+      <span><span class="s-t">自动备份</span><span class="s-d">每天 03:00 备份到本机，保留 14 天 · 最近一次：今天 03:00</span></span>
+    </div>
+    <button type="button" class="btn btn-danger-ghost" id="logoutBtn" style="margin-top:10px">退出登录</button>
+  `);
+  bindClose();
+  const root = $('#sheet');
+  $('#setCaregiver', root).addEventListener('click', openCaregiverSheet);
+  $('#setBirth', root).addEventListener('click', () => openBirthdaySheet({ fromSettings: true }));
+  $$('#themeSeg button', root).forEach((b) => b.addEventListener('click', () => {
+    setThemePref(b.dataset.pref);
+    $$('#themeSeg button', root).forEach((x) => x.classList.toggle('on', x === b));
+  }));
+  $('#setPass', root).addEventListener('click', () => showToast('原型演示：修改口令需重新输入'));
+  $('#expCsv', root).addEventListener('click', () => showToast('已导出 · feeding-records.csv（原型）'));
+  $('#expJson', root).addEventListener('click', () => showToast('已导出 · feeding-backup.json（原型）'));
+  $('#logoutBtn', root).addEventListener('click', () => {
+    closeSheet();
+    $('#appMain').hidden = true;
+    $('#loginScreen').hidden = false;
+    $('#passInput').value = '';
+  });
+}
+
+/* ---------------- 登录 & Tab 导航 ---------------- */
+$('#loginForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  $('#loginScreen').hidden = true;
+  $('#appMain').hidden = false;
+  renderAll();
+  showToast(`欢迎回来，${state.caregiver}`);
+});
+
+const TAB_META = {
+  record: { eyebrow: '', title: '今天' },
+  lists:  { eyebrow: '产前 · 产后都用得上', title: '清单' },
+  growth: { eyebrow: '生长 · 疫苗 · 用药', title: '健康' },
+};
+
+/** 顶部栏：记录页显示日期胶囊 + 标题 + 宝宝周龄；其他页显示眉题 + 标题 */
+function renderHeader() {
+  const tab = state.tab;
+  const dateBtn = $('#dateBtn'), ageLine = $('#ageLine'), eyebrow = $('#topEyebrow');
+  if (tab === 'record') {
+    const d = state.viewDate;
+    const today = startOfDay();
+    const off = dayDiff(d, today);
+    dateBtn.hidden = false;
+    eyebrow.hidden = true;
+    ageLine.hidden = false;
+    $('#dateBtnText').textContent = `${d.getMonth() + 1}月${d.getDate()}日 · ${WEEKDAYS[d.getDay()]}`;
+    $('#topTitle').textContent = off === 0 ? '今天' : off === 1 ? '昨天' : off === 2 ? '前天' : off === -1 ? '明天'
+      : `${d.getFullYear() === today.getFullYear() ? '' : d.getFullYear() + '年'}${d.getMonth() + 1}月${d.getDate()}日`;
+    if (!state.baby.birthDate) {
+      ageLine.innerHTML = '设置宝宝出生日期';
+      ageLine.classList.add('unset');
+    } else {
+      ageLine.classList.remove('unset');
+      const wd = ageWeeksDays(state.baby.birthDate, d);
+      if (wd) ageLine.innerHTML = `${off === 0 ? '宝宝今天' : '那天宝宝'} <b>${wd}</b>`;
+      else ageLine.innerHTML = `出生日期 ${fmtFullDate(state.baby.birthDate)}`;
+    }
+  } else {
+    dateBtn.hidden = true;
+    ageLine.hidden = true;
+    eyebrow.hidden = false;
+    eyebrow.textContent = TAB_META[tab].eyebrow;
+    $('#topTitle').textContent = TAB_META[tab].title;
+  }
+}
+function setTab(tab) {
+  state.tab = tab;
+  $$('.page').forEach((p) => p.classList.toggle('on', p.id === `page-${tab}`));
+  $$('.tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  renderHeader();
+}
+$$('.tabbar button').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+
+/* ---------------- 全局渲染 & 主题 ---------------- */
+function renderAll() {
+  renderWho();
+  renderRecord();
+  renderLists();
+  renderGrowth();
+  renderVax();
+  renderMed();
+  renderReminders();
+  setTab(state.tab);
+  renderHeader();
+}
+renderAll();
+
+const themeBtn = $('#themeBtn');
+const THEME_KEY = 'feeding-theme';
+const THEME_LABEL = { auto: '跟随系统', light: '浅色', dark: '深夜模式' };
+const mqDark = window.matchMedia('(prefers-color-scheme: dark)');
+function safeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function safeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 隐私模式忽略 */ } }
+function applyTheme() {
+  const dark = state.themePref === 'dark' || (state.themePref === 'auto' && mqDark.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  themeBtn.textContent = dark ? '切到浅色' : '深夜模式';
+}
+function setThemePref(pref, persist = true) {
+  state.themePref = pref;
+  if (persist) safeSet(THEME_KEY, pref);
+  applyTheme();
+}
+state.themePref = safeGet(THEME_KEY) || 'auto';
+applyTheme();
+themeBtn.addEventListener('click', () => {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  setThemePref(dark ? 'light' : 'dark');
+});
+if (mqDark.addEventListener) mqDark.addEventListener('change', () => { if (state.themePref === 'auto') applyTheme(); });
+
+/* 每秒刷新「正在睡」计时；不重绘整条时间线，避免打断滚动 */
+setInterval(() => {
+  if (!state.sleeping) return;
+  renderSleepButton();
+}, 1000);
+/* 每分钟刷新提醒的相对时间（「还有 X 分钟」） */
+setInterval(() => { renderReminders(); renderMed(); }, 60000);
+
+/* 原型跳转：URL 加 #app / #lists / #growth / #dark 可直接进入对应页面（截图与评审用） */
+(function initFromHash() {
+  const h = location.hash.replace('#', '');
+  if (!h) return;
+  if (h.includes('dark')) setThemePref('dark', false);
+  const tab = ['lists', 'growth'].find((t) => h.includes(t))
+    || (['vax', 'med', 'health'].some((k) => h.includes(k)) ? 'growth' : null)
+    || (['app', 'dark', 'feed', 'sleep', 'diaper', 'settings', 'caregiver', 'backfill', 'time', 'hist', 'birth'].some((k) => h.includes(k)) ? 'record' : null);
+  if (tab) {
+    $('#loginScreen').hidden = true;
+    $('#appMain').hidden = false;
+    setTab(tab);
+  }
+  if (h === 'sleeping') { state.sleeping = { start: ago(42) }; renderRecord(); }
+  else if (h === 'feed') openFeedSheet(null);
+  else if (h === 'sleep') openSleepSheet(null);
+  else if (h === 'diaper') {
+    const d = state.logs.find((l) => l.kind === 'diaper' && l.diaperKind === 'poop');
+    if (d) openDiaperSheet(d);
+  }
+  else if (h === 'diapernew') {
+    openDiaperSheet(null);
+    setTimeout(() => { const f = $('[data-tp-field="dp"]'); if (f) f.click(); }, 60);
+  }
+  else if (h === 'settings') openSettingsSheet();
+  else if (h === 'caregiver') openCaregiverSheet();
+  else if (h === 'backfill') openBackfillSheet();
+  else if (h === 'vax') setHealthView('vax');
+  else if (h === 'vaxsheet') { setHealthView('vax'); openVaxSheet(VAX_PROGRAM.find((i) => i.id === 'hepb2')); }
+  else if (h === 'med') setHealthView('med');
+  else if (h === 'medsheet') { setHealthView('med'); openMedSheet(null); }
+  else if (h === 'time') {
+    openFeedSheet(null);
+    setTimeout(() => { const f = $('[data-tp-field="feed"]'); if (f) f.click(); }, 60);
+  }
+  else if (h === 'hist') {
+    const d = startOfDay(); d.setDate(d.getDate() - 1); state.viewDate = d;
+    renderRecord(); renderHeader(); renderReminders();
+  }
+  else if (h === 'histsheet') openViewDateSheet();
+  else if (h === 'birthsheet') openBirthdaySheet();
+  else if (h === 'birthpick') {
+    openBirthdaySheet();
+    setTimeout(() => { const f = $('[data-dp-field="bd"]'); if (f) f.click(); }, 60);
+  }
+  else if (h === 'growthsheet') openGrowthSheet(null);
+  else if (h === 'growthpick') {
+    openGrowthSheet(null);
+    setTimeout(() => { const f = $('[data-dp-field="g"]'); if (f) f.click(); }, 60);
+  }
+  else if (h === 'vaxpick') {
+    setHealthView('vax');
+    openVaxSheet(VAX_PROGRAM.find((i) => i.id === 'hepb2'));
+    setTimeout(() => { const f = $('[data-dp-field="vx"]'); if (f) f.click(); }, 60);
+  }
+})();
+</script>
+</body>
+</html>

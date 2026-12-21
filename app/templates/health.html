@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}健康 · 喂养本{% endblock %}
+{% block top_left %}
+<div class="eyebrow">生长 · 疫苗 · 用药</div>
+<h1>健康</h1>
+{% endblock %}
+
+{% block content %}
+<section class="page on" id="page-health" aria-label="健康">
+  <div class="coming-card">
+    <span class="coming-ic vax"><svg class="ic" aria-hidden="true"><use href="#i-pulse"/></svg></span>
+    <h2>健康模块随记录一起上线</h2>
+    <p>生长曲线、国家免疫规划 22 剂疫苗计划与接种记录、用药记录与定时提醒，将在下一阶段（M2）一起到来。</p>
+    <ul class="coming-list">
+      <li>生长：体重 / 身长 / 头围，历史列表 + 折线</li>
+      <li>疫苗：按宝宝生日推算 22 剂，到期 / 逾期进首页提醒</li>
+      <li>用药：常见药快捷记录 + 4 / 6 / 8 / 12 / 24 小时提醒</li>
+    </ul>
+    <a class="btn btn-primary" href="{{ url_for('main.lists') }}">先去清单</a>
+  </div>
+</section>
+{% endblock %}

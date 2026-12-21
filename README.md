@@ -1,0 +1,79 @@
+# 喂养本
+
+给一家人用的「产前待办清单 + 产后宝宝记录」手机网页 PWA。自托管在本机 Docker，
+数据（SQLite + 备份 + 预留的照片目录）全部放在宿主机 `./data`。
+
+- 对外入口：<https://feeding.example.com>（本机 Cloudflare Tunnel → `http://127.0.0.1:8898`）
+- 设计与需求：[`REQUIREMENTS.md`](REQUIREMENTS.md)、[`design/`](design/)
+- 当前进度：**M1 已上线**（共享口令登录、记录人、三份种子清单 / 条目勾选、PWA、每日备份、导出）。M2 记录模块（喂奶 / 睡眠 / 排泄 / 成长 / 疫苗 / 用药与提醒）待开发；数据表结构已按需求建好。
+
+## 首次使用
+
+1. 手机打开 <https://feeding.example.com> → 自动跳到「设置家庭口令」→ 设置一个全家人共用的口令（至少 4 位，只存哈希）。
+2. 进入后用「导入种子清单」生成三份清单：待产物资清单（20 项）、产后爸爸必做（11 项）、自定义；清单进度条右侧的垃圾桶按钮可删除整份清单（连同条目，弹窗二次确认；删空后可重新导入种子）；每个条目行右侧的垃圾桶按钮可删除单个条目（同样弹窗确认，编辑条目弹层底部的「删除这个条目」也走同一确认弹窗）。
+3. 点右上角记录人可切换爸爸 / 妈妈 / 奶奶 / 爷爷（可在弹层里增删，手机会记住上次选择）。
+4. 手机浏览器菜单 →「添加到主屏幕」，之后从桌面图标进入，显示为全屏应用。
+
+## 部署与运维
+
+```bash
+docker compose up -d --build      # 构建并启动（host 网络，gunicorn 只听 127.0.0.1:8898）
+docker compose logs -f --tail=50  # 查看日志
+docker compose restart            # 重启
+```
+
+- 端口只绑定本机回环 `127.0.0.1:8898`，外网只能经 Cloudflare Tunnel 进入；隧道侧已添加 `feeding.example.com → http://localhost:8898`。
+- 会话 cookie 为 `HttpOnly` + `SameSite=Lax` + `Secure`（经 HTTPS 隧道访问）；本地 HTTP 调试可临时设 `FEEDING_COOKIE_SECURE=0`。
+- 会话密钥首次启动自动生成在 `data/secret_key`（0600，不进仓库）。
+
+### 数据、备份与导出
+
+- 数据库：`data/feeding.db`（SQLite WAL）。要手动备份可停容器后复制该文件及 `-wal/-shm`，或：
+  ```bash
+  docker exec feeding-book flask --app "app:create_app()" backup-now
+  ```
+- 自动备份：容器内后台线程每天 03:00（上海时间）后做一次在线快照到 `data/backups/feeding-YYYYMMDD-HHMMSS.sqlite3`，保留 14 天。
+- 页面导出：设置 → 导出 CSV / 导出 JSON（不含口令哈希等敏感配置）。
+- 照片：`data/uploads/` 已预留并在数据库建好 `attachments` 表，第二批再做上传界面。
+
+### 修改前端后再发布
+
+静态资源没有构建链，直接改 `app/static/app.css` / `app/static/app.js` / `app/templates/` 后重新构建容器：
+
+```bash
+docker compose up -d --build
+```
+
+Service Worker 对静态资源采用「网络优先、失败回退缓存」，更新后重新打开即生效。
+
+## 项目结构
+
+```
+app/
+  __init__.py        应用工厂：配置、登录拦截、安全响应头、模板上下文
+  auth.py            首次设置口令 / 登录 / 退出
+  main.py            三个 tab 页面、清单与条目、记录人、导出、PWA 资源
+  helpers.py         上海时区时间格式化、settings 读写、CSRF、安全跳转
+  db.py              SQLite 连接（WAL）与初始化
+  backup.py          每日自动备份与 backup-now 命令
+  schema.sql         完整表结构（含 M2 记录 / 疫苗 / 用药表）
+  seed.py            三份种子清单内容
+  templates/         base / login / lists / record / health
+  static/            app.css、app.js、sw.js、icons/
+tests/test_m1.py     M1 回归测试（pytest）
+Dockerfile / docker-compose.yml
+```
+
+## 本地测试
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest
+.venv/bin/python -m pytest -q tests/
+```
+
+本地 HTTP 跑开发实例（不影响生产 `data/`）：
+
+```bash
+FEEDING_DATA_DIR=/tmp/feeding-dev FEEDING_COOKIE_SECURE=0 FEEDING_DISABLE_BACKUP=1 \
+  .venv/bin/gunicorn --bind 127.0.0.1:8901 "app:create_app()"
+```

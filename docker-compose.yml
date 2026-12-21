@@ -1,0 +1,17 @@
+name: feeding-book
+
+services:
+  web:
+    build: .
+    image: feeding-book:latest
+    container_name: feeding-book
+    restart: unless-stopped
+    # 与本机 cloudflared 共用 host 网络；gunicorn 只监听 127.0.0.1:8898
+    network_mode: host
+    environment:
+      FEEDING_DATA_DIR: /app/data
+      # 经 Cloudflare Tunnel 是 HTTPS；本机 http://127.0.0.1 调试时 Chrome 也允许 Secure cookie
+      FEEDING_COOKIE_SECURE: "1"
+      TZ: Asia/Shanghai
+    volumes:
+      - ./data:/app/data

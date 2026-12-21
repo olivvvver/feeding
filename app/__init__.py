@@ -1,0 +1,155 @@
+"""喂养本 · Flask 应用工厂。
+
+运行方式：
+    gunicorn --bind 127.0.0.1:8898 --workers 2 --threads 4 "app:create_app()"
+
+数据全部放在 DATA_DIR（容器内 /app/data，宿主机 ./data 挂载）：
+    feeding.db       SQLite 主库（WAL）
+    secret_key       会话签名密钥（首次启动自动生成，0600）
+    backups/         每日自动备份（保留 14 天）
+    uploads/         照片目录（预留，第二批使用）
+"""
+
+from __future__ import annotations
+
+import os
+import secrets
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from flask import Flask, g, jsonify, redirect, request, session, url_for
+
+from . import auth, backup, helpers, main
+from .db import close_db, connect, init_db
+from .helpers import to_shanghai
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def _env_flag(name: str, default: bool) -> bool:
+    """读取布尔环境变量（1/true/yes 为真，0/false/no 为假）。"""
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _load_secret_key(data_dir: Path) -> str:
+    """会话密钥：优先环境变量 SECRET_KEY，否则读取/生成 data/secret_key（不进仓库）。"""
+    env_key = os.environ.get("SECRET_KEY")
+    if env_key:
+        return env_key
+    path = data_dir / "secret_key"
+    if path.exists():
+        key = path.read_text(encoding="utf-8").strip()
+        if key:
+            return key
+    key = secrets.token_hex(32)
+    path.write_text(key, encoding="utf-8")
+    os.chmod(path, 0o600)
+    return key
+
+
+def create_app(test_config: dict | None = None) -> Flask:
+    """构建 Flask 应用：配置、建库、注册蓝图、登录保护与后台备份。"""
+    app = Flask(__name__, instance_relative_config=False)
+
+    data_dir = Path(os.environ.get("FEEDING_DATA_DIR", str(BASE_DIR / "data"))).resolve()
+    data_dir.mkdir(parents=True, exist_ok=True)
+    (data_dir / "uploads").mkdir(parents=True, exist_ok=True)
+
+    app.config.update(
+        DATA_DIR=str(data_dir),
+        DB_PATH=str(data_dir / "feeding.db"),
+        SCHEMA_PATH=str(Path(__file__).resolve().parent / "schema.sql"),
+        SECRET_KEY=_load_secret_key(data_dir),
+        SESSION_COOKIE_NAME="feeding_session",
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        # 生产（经 Cloudflare Tunnel 的 HTTPS）默认 Secure；本地 http 开发可用 FEEDING_COOKIE_SECURE=0 关掉
+        SESSION_COOKIE_SECURE=_env_flag("FEEDING_COOKIE_SECURE", True),
+        PERMANENT_SESSION_LIFETIME=timedelta(days=365),
+        MAX_CONTENT_LENGTH=8 * 1024 * 1024,
+        TEMPLATES_AUTO_RELOAD=False,
+    )
+    if test_config:
+        app.config.update(test_config)
+    app.json.ensure_ascii = False
+
+    init_db(app.config["DB_PATH"], app.config["SCHEMA_PATH"])
+
+    # 未登录拦截：除登录 / 首次设置 / 探针 / PWA 资源 / 静态文件外一律要求登录
+    public_endpoints = {
+        "auth.login",
+        "auth.setup",
+        "main.healthz",
+        "main.manifest",
+        "main.service_worker",
+        "static",
+    }
+
+    @app.before_request
+    def _require_login():
+        """检查会话登录状态：页面请求跳登录，接口请求返回 401。"""
+        if request.endpoint in public_endpoints:
+            return None
+        if session.get("auth"):
+            return None
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "未登录"}), 401
+        return redirect(url_for("auth.login"))
+
+    @app.teardown_appcontext
+    def _close_db(exc):
+        """请求结束关闭数据库连接。"""
+        close_db(exc)
+
+    @app.after_request
+    def _security_headers(resp):
+        """补充基础安全响应头；HTML 不缓存，避免退出后仍显示旧页面。"""
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("X-Frame-Options", "DENY")
+        resp.headers.setdefault("Referrer-Policy", "same-origin")
+        if resp.mimetype == "text/html":
+            resp.headers["Cache-Control"] = "no-store"
+        return resp
+
+    @app.context_processor
+    def _inject_layout():
+        """给模板注入记录人名单与最近备份时间（仅登录后查询）。"""
+        if not session.get("auth"):
+            return {}
+        db = connect(app.config["DB_PATH"])
+        try:
+            caregivers = db.execute("SELECT id, name FROM caregivers ORDER BY sort, id").fetchall()
+        finally:
+            db.close()
+        latest = backup.latest_backup(app)
+        last_text = ""
+        if latest is not None:
+            mtime = datetime.fromtimestamp(latest.stat().st_mtime, timezone.utc)
+            last_text = to_shanghai(mtime).strftime("%m月%d日 %H:%M")
+        return {"caregivers": caregivers, "last_backup_text": last_text}
+
+    # 先注册登录拦截，再做 CSRF 校验（helpers.init_app 里挂 before_request）
+    helpers.init_app(app)
+    app.register_blueprint(auth.bp)
+    app.register_blueprint(main.bp)
+
+    @app.errorhandler(400)
+    def _bad_request(err):
+        """400（含 CSRF 失败）：接口回 JSON，页面回简短提示。"""
+        msg = getattr(err, "description", "请求有误")
+        if request.path.startswith("/api/"):
+            return jsonify({"error": msg}), 400
+        return f"<h1>请求有误</h1><p>{msg}</p>", 400
+
+    @app.errorhandler(404)
+    def _not_found(_err):
+        """404：接口回 JSON，页面回简短提示。"""
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "找不到"}), 404
+        return "<h1>找不到这个页面</h1><p><a href='/lists'>回清单</a></p>", 404
+
+    backup.init_app(app)
+    return app

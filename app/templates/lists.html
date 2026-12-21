@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block title %}清单 · 喂养本{% endblock %}
+{% block top_left %}
+<div class="eyebrow">产前 · 产后都用得上</div>
+<h1>清单</h1>
+{% endblock %}
+
+{% block content %}
+<section class="page on" id="page-lists" aria-label="清单">
+  {% if lists %}
+  <div class="chips" id="listChips" aria-label="切换清单">
+    {% for l in lists %}
+    <a class="lchip {{ 'on' if active and l.id == active.id else '' }}" href="{{ url_for('main.lists', list=l.id) }}" data-list-id="{{ l.id }}">
+      {{ l.name }}<small>{{ l.done }}/{{ l.total }}</small>
+    </a>
+    {% endfor %}
+    <button type="button" class="lchip new" id="btnNewList"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>新建清单</button>
+  </div>
+
+  {% set pct = ((active.done / active.total * 100) | round(0, 'floor') | int) if active.total else 0 %}
+  <div class="progress">
+    <div class="pbar"><i id="pbarFill" style="width: {{ pct }}%"></i></div>
+    <span id="pbarText">{% if active.total %}已备齐 <b>{{ active.done }}</b> / {{ active.total }}{% else %}清单还是空的{% endif %}</span>
+    <button type="button" class="list-del" id="btnDeleteList" aria-label="删除这份清单" aria-haspopup="dialog" title="删除这份清单">
+      <svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>
+    </button>
+  </div>
+
+  <ul class="tl" id="todoList" data-list-id="{{ active.id }}">
+    {% for it in items %}
+    <li class="todo {{ 'done' if it.checked_at else '' }}"
+        data-id="{{ it.id }}"
+        data-title="{{ it.title }}"
+        data-qty="{{ it.quantity }}"
+        data-note="{{ it.note }}"
+        data-checked-by="{{ it.checked_by }}"
+        data-checked="{{ '1' if it.checked_at else '0' }}">
+      <button type="button" class="check" data-check="{{ it.id }}" role="checkbox"
+              aria-checked="{{ 'true' if it.checked_at else 'false' }}" aria-label="{{ it.title }}">
+        <i><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></i>
+      </button>
+      <button type="button" class="todo-body" data-edit="{{ it.id }}">
+        <span class="todo-title">{{ it.title }}{% if it.quantity %}<span class="qty">{{ it.quantity }}</span>{% endif %}</span>
+        {% if it.checked_at %}
+        <span class="todo-meta">{{ it.checked_by }} · {{ it.checked_at|fmt_dt }} 勾选{% if it.note %} · {{ it.note }}{% endif %}</span>
+        {% elif it.note %}
+        <span class="todo-meta">{{ it.note }}</span>
+        {% endif %}
+      </button>
+      <button type="button" class="todo-del" data-del="{{ it.id }}" aria-label="删除条目：{{ it.title }}" aria-haspopup="dialog" title="删除条目">
+        <svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>
+      </button>
+    </li>
+    {% else %}
+    <li class="tl-empty">这一份清单还没有条目，点下面「添加条目」。</li>
+    {% endfor %}
+  </ul>
+
+  <button type="button" class="add-row" id="btnAddItem"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>添加条目</button>
+
+  {% if not seed_imported %}
+  <form method="post" action="{{ url_for('main.import_seed_lists') }}" style="margin:0">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="add-row" style="border-style:solid;border-color:var(--line);color:var(--ink-2)">
+      <svg class="ic" aria-hidden="true"><use href="#i-list"/></svg>导入种子清单（待产物资 / 爸爸必做 / 自定义）
+    </button>
+  </form>
+  {% endif %}
+  {% else %}
+  <div class="empty-state">
+    <span class="es-ic"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg></span>
+    <h2>还没有清单</h2>
+    <p>一键导入准备好的三份种子清单（待产物资、产后爸爸必做、自定义），导入后随便改；也可以从空白清单开始。</p>
+    {% if not seed_imported %}
+    <form method="post" action="{{ url_for('main.import_seed_lists') }}" style="margin:0">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-primary" type="submit">导入种子清单</button>
+    </form>
+    {% endif %}
+    <button type="button" class="btn" id="btnNewListEmpty" style="margin-top:10px;background:var(--surface-2);color:var(--ink)">新建空白清单</button>
+  </div>
+  {% endif %}
+</section>
+
+{% if lists %}
+{# ---------------- 删除清单确认弹层 ---------------- #}
+<dialog class="sheet" id="deleteListDialog" aria-label="删除清单">
+  <div class="sheet-head">
+    <h3>删除这份清单？</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <p class="del-list-text">清单「{{ active.name }}」{% if active.total %}和里面的 {{ active.total }} 个条目{% endif %}会一起删除，删除后无法恢复。</p>
+  <form method="post" action="{{ url_for('main.delete_list', list_id=active.id) }}" style="margin-top:16px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-danger">删除清单</button>
+  </form>
+  <button type="button" class="btn" data-close style="margin-top:10px;background:var(--surface-2);color:var(--ink)">先留着</button>
+</dialog>
+{% endif %}
+
+{# ---------------- 新建清单弹层 ---------------- #}
+<dialog class="sheet" id="newListDialog" aria-label="新建清单">
+  <div class="sheet-head">
+    <h3>新建清单</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <form method="post" action="{{ url_for('main.create_list') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field-row">
+      <label class="f-label" for="nlName" style="width:46px">名称</label>
+      <input type="text" id="nlName" name="name" placeholder="例如：出院手续" maxlength="20" required autocomplete="off">
+    </div>
+    <button type="submit" class="btn btn-primary" style="margin-top:14px">新建</button>
+  </form>
+</dialog>
+
+{# ---------------- 条目弹层（添加 / 编辑 / 删除） ---------------- #}
+<dialog class="sheet" id="itemDialog" aria-label="条目">
+  <div class="sheet-head">
+    <h3 id="itemDialogTitle">添加条目</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <form method="post" id="itemForm" action="">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field-row">
+      <label class="f-label" for="itTitle" style="width:46px">名称</label>
+      <input type="text" id="itTitle" name="title" placeholder="要准备什么" maxlength="60" required autocomplete="off">
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="itQty" style="width:46px">数量</label>
+      <input type="text" id="itQty" name="qty" placeholder="可选，如 ×2 包" maxlength="20" autocomplete="off">
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="itNote" style="width:46px">备注</label>
+      <input type="text" id="itNote" name="note" placeholder="可选" maxlength="200" autocomplete="off">
+    </div>
+    <button type="submit" class="btn btn-primary" id="itemSaveBtn" style="margin-top:14px">添加</button>
+  </form>
+  <button type="button" class="btn-text-danger" id="itemDeleteBtn" hidden>删除这个条目</button>
+</dialog>
+
+{# ---------------- 删除条目确认弹层 ---------------- #}
+<dialog class="sheet" id="deleteItemDialog" aria-label="删除条目">
+  <div class="sheet-head">
+    <h3>删除这个条目？</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <p class="del-list-text">条目「<span id="delItemTitle"></span>」删除后无法恢复。</p>
+  <form method="post" id="deleteItemForm" action="" style="margin-top:16px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-danger">删除条目</button>
+  </form>
+  <button type="button" class="btn" data-close style="margin-top:10px;background:var(--surface-2);color:var(--ink)">先留着</button>
+</dialog>
+{% endblock %}

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{{ '设置家庭口令' if mode == 'setup' else '登录' }} · 喂养本</title>
+  <meta name="theme-color" content="#F6F0E6" id="themeColorMeta">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="喂养本">
+  <link rel="manifest" href="{{ url_for('main.manifest') }}">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='icons/icon-192.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <script>
+    try {
+      var pref = localStorage.getItem('feeding-theme') || 'auto';
+      var dark = pref === 'dark' || (pref === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    } catch (e) {}
+  </script>
+</head>
+<body class="login-body">
+  <main class="login">
+    <div class="brand-top">
+      <div class="brand-mark" aria-hidden="true">
+        <svg class="ic" aria-hidden="true"><use href="#i-bottle"/></svg>
+      </div>
+      <div>
+        <h1>喂养本</h1>
+        <p class="lede">给一家人用的宝宝记录</p>
+      </div>
+    </div>
+
+    <div class="login-mid" aria-hidden="true">
+      <div class="lm-line">
+        <span class="lm-ic feed"><svg class="ic"><use href="#i-bottle"/></svg></span>
+        <span class="lm-ic sleep"><svg class="ic"><use href="#i-moon"/></svg></span>
+        <span class="lm-ic diaper"><svg class="ic"><use href="#i-diaper"/></svg></span>
+        <span class="lm-ic growth"><svg class="ic"><use href="#i-ruler"/></svg></span>
+      </div>
+      <p>喂奶 · 睡眠 · 尿布 · 成长 · 疫苗 · 用药</p>
+    </div>
+
+    {% if mode == 'setup' %}
+    <form method="post" action="{{ url_for('auth.setup') }}" autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <p class="setup-intro">第一次使用：先给全家人设一个共享口令（至少 4 位）。之后每台手机输入一次就记住了。</p>
+      {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+      <label for="passInput">设置家庭口令</label>
+      <input id="passInput" name="passcode" type="password" inputmode="text" autocomplete="new-password" minlength="4" required placeholder="至少 4 位" autofocus>
+      <label for="confirmInput">再输一次</label>
+      <input id="confirmInput" name="confirm" type="password" inputmode="text" autocomplete="new-password" minlength="4" required placeholder="确认口令">
+      <button class="btn btn-primary" type="submit" style="margin-top:8px">设置并进入</button>
+      <p class="hint">口令只存哈希，不保存在任何明文文件里。设置后可在「设置 → 家庭口令」修改。</p>
+    </form>
+    {% else %}
+    <form method="post" action="{{ url_for('auth.login') }}" autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+      <label for="passInput">家庭口令</label>
+      <input id="passInput" name="passcode" type="password" inputmode="text" autocomplete="current-password" required placeholder="••••••" autofocus>
+      <button class="btn btn-primary" type="submit" style="margin-top:8px">进入</button>
+      <p class="hint">口令问家里管的人要，登录一次这台手机就记住了。<br>第一次使用？<a href="{{ url_for('auth.setup') }}">设置家庭口令</a></p>
+    </form>
+    {% endif %}
+  </main>
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+    <symbol id="i-bottle" viewBox="0 0 24 24"><path d="M10.2 2.8h3.6v2.8h-3.6z"/><rect x="7" y="5.6" width="10" height="15.6" rx="3.2"/><path d="M7 10h10M7 13.8h10"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.2 14.2A8.4 8.4 0 1 1 9.8 3.8a6.6 6.6 0 0 0 10.4 10.4Z"/></symbol>
+    <symbol id="i-diaper" viewBox="0 0 24 24"><path d="M5 6.5h14v3.6c0 4.4-3.1 7.9-7 7.9s-7-3.5-7-7.9z"/><path d="M9.4 14.2c1.8 1.3 3.4 1.3 5.2 0"/></symbol>
+    <symbol id="i-ruler" viewBox="0 0 24 24"><rect x="8.2" y="2.8" width="7.6" height="18.4" rx="2.2"/><path d="M10.8 7h2.4M10.8 11h3.4M10.8 15h2.4"/></symbol>
+  </svg>
+</body>
+</html>

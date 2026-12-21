@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}记录 · 喂养本{% endblock %}
+{% block top_left %}
+<div class="eyebrow">喂奶 · 睡眠 · 排泄 · 成长</div>
+<h1>记录</h1>
+{% endblock %}
+
+{% block content %}
+<section class="page on" id="page-record" aria-label="记录">
+  <div class="coming-card">
+    <span class="coming-ic"><svg class="ic" aria-hidden="true"><use href="#i-bottle"/></svg></span>
+    <h2>记录模块下一阶段上线</h2>
+    <p>喂奶、睡眠、排泄、身高体重，以及用药 / 疫苗记录和站内提醒，都在下一阶段（M2）上线。现在先把待产物资和产后事项在清单里准备好。</p>
+    <ul class="coming-list">
+      <li>点按即记：喂奶（母乳 / 奶粉 + 奶量）</li>
+      <li>睡眠计时器：开始 / 结束，自动算时长</li>
+      <li>排泄一键快记：大便 / 小便 / 都有</li>
+      <li>成长测量：体重 / 身长 / 头围 + 折线</li>
+    </ul>
+    <a class="btn btn-primary" href="{{ url_for('main.lists') }}">先去清单</a>
+  </div>
+</section>
+{% endblock %}
