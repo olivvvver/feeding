@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>喂养本 · 整套 UI 优化方案对比（A / B / C）</title>
+<style>
+/* ============================================================
+   方案对比板（只用于设计评审；手机效果图用 HTML/CSS 精细绘制）
+   ============================================================ */
+:root{
+  --bd-bg:#F1EDE5; --bd-card:#FFFDF8; --bd-ink:#29231C; --bd-ink2:#5E554B; --bd-mut:#84796C;
+  --bd-line:#E3DCD0; --bd-acc:#1E5B50; --bd-soft:#E4F0EB;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0; background:var(--bd-bg); color:var(--bd-ink);
+  font-family:"PingFang SC","HarmonyOS Sans SC","MiSans","Noto Sans SC","Source Han Sans SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased; line-height:1.55;
+}
+button{font:inherit;cursor:pointer}
+a{color:inherit}
+h1,h2,h3,h4,p{margin:0}
+svg.ic{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+.wrap{max-width:1280px;margin:0 auto;padding:26px 28px 60px}
+.top-nav{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:22px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:15px}
+.brand-dot{width:30px;height:30px;border-radius:10px;background:#1E5B50;color:#fff;display:grid;place-items:center;font-size:13px;font-weight:900}
+.nav-links{display:flex;gap:8px;flex-wrap:wrap}
+.nav-links a{text-decoration:none;font-size:13px;font-weight:700;padding:7px 14px;border-radius:999px;background:var(--bd-card);border:1px solid var(--bd-line);color:var(--bd-ink2)}
+.nav-links a.rec-link{background:var(--bd-acc);border-color:var(--bd-acc);color:#fff}
+
+.hero{background:linear-gradient(135deg,#1E5B50 0%,#257566 100%);color:#F6FFFB;border-radius:28px;padding:30px 32px 26px;box-shadow:0 20px 40px -24px rgba(20,70,58,.5)}
+.hero .eyebrow{font-size:12px;letter-spacing:.14em;font-weight:700;opacity:.85}
+.hero h1{font-size:30px;font-weight:800;letter-spacing:.01em;margin-top:6px;line-height:1.25}
+.hero p{margin-top:10px;font-size:14px;line-height:1.7;max-width:820px;color:#E1F4EE}
+.hero-tags{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.hero-tags span{font-size:12px;font-weight:600;padding:5px 11px;border-radius:999px;background:rgba(255,255,255,.14);color:#F4FFFB}
+
+.pick-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:16px}
+.pick-card{background:var(--bd-card);border:1px solid var(--bd-line);border-radius:20px;padding:18px 20px;text-decoration:none;display:block;transition:transform .15s ease,box-shadow .15s ease;position:relative}
+.pick-card:hover{transform:translateY(-2px);box-shadow:0 14px 28px -20px rgba(40,28,12,.35)}
+.pick-card.rec{border:2px solid #1E5B50;padding:17px 19px}
+.pick-tag{display:inline-block;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;background:#EFE8DC;color:#6E6355}
+.pick-card.rec .pick-tag{background:#1E5B50;color:#fff}
+.pick-card h3{font-size:19px;font-weight:800;margin-top:10px}
+.pick-card p{font-size:12.5px;color:var(--bd-ink2);margin-top:6px;line-height:1.65}
+.dots{display:flex;gap:5px;margin-top:12px}
+.dots i{width:18px;height:18px;border-radius:50%;border:2px solid rgba(0,0,0,.06)}
+
+/* ---------------- 方案区块 ---------------- */
+.dir-sec{margin-top:34px;background:var(--bd-card);border:1px solid var(--bd-line);border-radius:30px;padding:28px 28px 26px;box-shadow:0 18px 40px -32px rgba(40,28,12,.25)}
+.dir-top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap}
+.dir-kicker{font-size:11.5px;font-weight:800;letter-spacing:.14em;color:var(--bd-mut);display:flex;align-items:center;gap:8px}
+.badge-rec{display:inline-block;font-size:11px;font-weight:800;letter-spacing:0;padding:3px 10px;border-radius:999px;background:#1E5B50;color:#fff}
+.dir-sec h2{font-size:26px;font-weight:800;margin-top:6px;letter-spacing:.01em}
+.dir-lead{font-size:14px;color:var(--bd-ink2);margin-top:8px;max-width:660px;line-height:1.7}
+.swatches{display:flex;gap:10px;flex-wrap:wrap;max-width:420px}
+.sw{display:flex;flex-direction:column;align-items:center;gap:4px;width:54px}
+.sw i{width:40px;height:40px;border-radius:13px;border:1px solid rgba(0,0,0,.08);display:block}
+.sw small{font-size:10px;color:var(--bd-mut);font-weight:600}
+
+.spec-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px dashed var(--bd-line)}
+.spec-chips span{font-size:12px;font-weight:600;color:var(--bd-ink2);background:#F4EFE6;border-radius:999px;padding:5px 12px}
+.phones-row{display:grid;grid-template-columns:repeat(3,1fr);justify-items:center;gap:22px;margin-top:26px}
+.pw{display:flex;flex-direction:column;align-items:center;gap:12px;width:100%}
+.pw .cap{font-size:13.5px;font-weight:800;color:var(--bd-ink2)}
+.pw .cap small{font-weight:600;color:var(--bd-mut);margin-left:6px;font-size:12px}
+
+.meta-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:24px;padding-top:18px;border-top:1px solid var(--bd-line)}
+.meta-box{background:#F8F4EC;border-radius:18px;padding:14px 16px}
+.meta-box h4{font-size:12.5px;font-weight:800;color:var(--bd-acc);letter-spacing:.04em}
+.meta-box p{font-size:12.5px;color:var(--bd-ink2);margin-top:5px;line-height:1.68}
+
+/* ---------------- 对比表 ---------------- */
+.cmp-sec{margin-top:34px;background:var(--bd-card);border:1px solid var(--bd-line);border-radius:28px;padding:26px 28px}
+.cmp-sec h2{font-size:22px;font-weight:800}
+.cmp-sec .sub{font-size:13px;color:var(--bd-ink2);margin-top:6px}
+table.cmp{width:100%;border-collapse:collapse;margin-top:18px;font-size:13px}
+.cmp th,.cmp td{padding:12px 12px;text-align:left;border-bottom:1px solid var(--bd-line);vertical-align:top;line-height:1.6}
+.cmp th{font-size:12px;color:var(--bd-mut);font-weight:700;background:#F8F4EC}
+.cmp th:first-child{border-top-left-radius:12px}
+.cmp th:last-child{border-top-right-radius:12px}
+.cmp td:first-child{font-weight:700;color:var(--bd-ink2);white-space:nowrap}
+.cmp td strong{color:var(--bd-acc)}
+
+/* ============================================================
+   手机效果图基础（内部变量按方案切换）
+   ============================================================ */
+.ph{
+  width:352px;height:726px;border-radius:46px;overflow:hidden;position:relative;
+  background:var(--bg);color:var(--ink);display:flex;flex-direction:column;flex:none;
+  font-size:14px;line-height:1.42;letter-spacing:.01em;
+  box-shadow:0 0 0 9px #211D19, 0 26px 46px -24px rgba(32,22,10,.45);
+}
+.ph *{box-sizing:border-box}
+.ph button{font:inherit;border:0;background:none;padding:0;color:inherit}
+.ph-status{height:34px;padding:11px 24px 0;display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;color:var(--ink);flex:none;position:relative;z-index:2}
+.ph-sig{display:inline-flex;align-items:center;gap:4px}
+.ph-sig i{display:inline-block;width:4px;background:var(--ink);border-radius:1px;opacity:.85}
+.ph-batt{width:22px;height:11px;border:1.5px solid var(--ink);border-radius:3px;position:relative;opacity:.85}
+.ph-batt::after{content:"";position:absolute;inset:1.5px;right:4px;background:var(--ink);border-radius:1px}
+.ph-hd{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:8px 18px 6px;flex:none}
+.ph-eyebrow{font-size:11px;font-weight:700;color:var(--mut);letter-spacing:.06em}
+.ph-h1{font-size:27px;font-weight:800;line-height:1.2;margin-top:3px}
+.ph-right{display:flex;align-items:center;gap:7px}
+.ph-who{display:inline-flex;align-items:center;gap:5px;height:38px;padding:0 10px 0 5px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:12.5px;font-weight:700}
+.ph-who b{width:28px;height:28px;border-radius:50%;background:var(--acc-soft);color:var(--acc);display:grid;place-items:center;font-size:12px}
+.ph-ic{width:38px;height:38px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;color:var(--ink2)}
+.ph-ic .ic{width:17px;height:17px}
+.ph-body{flex:1;min-height:0;overflow:hidden;padding:2px 16px 14px;position:relative}
+.ph .ic{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* 底部 tab（各方案形态不同） */
+.tabbar{display:flex;align-items:center;justify-content:space-around;flex:none}
+.tabbar .tb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10.5px;font-weight:700;color:var(--mut);position:relative}
+.tabbar .tb .ic{width:21px;height:21px}
+.tabbar .tb.on{color:var(--acc)}
+
+/* ============================================================
+   方案 A：纸账本精修（暖纸底 / 白卡 / 松青主色 / 琥珀奶粉）
+   ============================================================ */
+.sc-A{
+  --bg:#F6F1E7;--card:#FFFDF9;--card2:#EFE7DA;--ink:#2A231C;--ink2:#5B5248;--mut:#877B6D;--line:#E6DDD0;
+  --acc:#1E5B50;--acc-soft:#E2F0EB;--acc-on:#FFFDF8;
+  --feed:#A66616;--feed-soft:#F7E7CE;--sleep:#3F4C8A;--sleep-soft:#E8EBF8;--dia:#8A5A35;--dia-soft:#F3E6D9;
+  --r:18px;--shadow:0 4px 16px -10px rgba(60,42,20,.22);
+}
+.sc-A.dark{
+  --bg:#14110E;--card:#1F1B16;--card2:#2A241D;--ink:#F4EDE2;--ink2:#CBBFB0;--mut:#9A8E80;--line:#2F2921;
+  --acc:#84CBB9;--acc-soft:#1D3A33;--acc-on:#0B2721;
+  --feed:#E2A352;--feed-soft:#352614;--sleep:#9DA9EC;--sleep-soft:#232B52;--dia:#D0A277;--dia-soft:#33261B;
+  --shadow:0 4px 16px -10px rgba(0,0,0,.5);
+}
+.sc-A .ph-hd{padding-top:6px}
+.sc-A .tabbar{background:var(--card);border-top:1px solid var(--line);padding:8px 12px 14px;gap:4px}
+.sc-A .tabbar .tb{flex:1;height:42px;border-radius:12px}
+.sc-A .tabbar .tb.on{background:var(--acc-soft)}
+
+.sc-A .mini-rem{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 11px;margin-bottom:10px;font-size:11.5px;font-weight:700;color:var(--ink2);box-shadow:var(--shadow)}
+.sc-A .mini-rem .ic{width:14px;height:14px;color:var(--acc)}
+.sc-A .mini-rem b{margin-left:auto;font-size:11px;color:var(--acc)}
+
+.sc-A .a-stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:12px 14px 12px}
+.sc-A .a-hero-line{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.sc-A .a-hero-line small{font-size:11.5px;font-weight:700;color:var(--mut)}
+.sc-A .a-hero-line b{font-size:23px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.sc-A .a-sub{font-size:11px;color:var(--ink2);margin-top:2px;font-weight:600}
+.sc-A .a-wake{display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink2);font-weight:600;padding:9px 0 10px;border-bottom:1px solid var(--line);margin-top:8px}
+.sc-A .a-wake b{color:var(--ink);font-weight:700}
+.sc-A .a-four{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding-top:9px}
+.sc-A .a-four div{text-align:center}
+.sc-A .a-four small{display:block;font-size:10px;color:var(--mut);font-weight:600}
+.sc-A .a-four b{display:block;font-size:14px;font-weight:800;color:var(--ink);margin-top:2px;font-variant-numeric:tabular-nums}
+.sc-A .a-four b i{font-style:normal;font-size:10px;color:var(--mut);font-weight:600;margin-left:1px}
+
+.sc-A .a-acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.sc-A .a-act{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:12px 11px;display:flex;flex-direction:column;gap:10px;min-height:104px;text-align:left;position:relative}
+.sc-A .sq{width:40px;height:40px;border-radius:13px;display:grid;place-items:center}
+.sc-A .sq .ic{width:21px;height:21px}
+.sc-A .sq.feed{background:var(--feed-soft);color:var(--feed)}
+.sc-A .sq.sleep{background:var(--sleep-soft);color:var(--sleep)}
+.sc-A .a-act b{display:block;font-size:18px;font-weight:800;line-height:1.25}
+.sc-A .a-act small{display:block;font-size:11px;color:var(--mut);font-weight:600;margin-top:2px}
+.sc-A .a-dia{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.sc-A .a-dia span{height:44px;border-radius:13px;background:var(--dia-soft);color:var(--dia);font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center}
+
+.sc-A .sec-t{display:flex;justify-content:space-between;align-items:baseline;font-size:13.5px;font-weight:800;margin:14px 2px 4px}
+.sc-A .sec-t small{font-size:11px;color:var(--mut);font-weight:600}
+.sc-A .tl{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:2px 12px}
+.sc-A .tl-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.sc-A .tl-row:last-child{border-bottom:0}
+.sc-A .tl-ic{width:32px;height:32px;border-radius:11px;display:grid;place-items:center;flex:none}
+.sc-A .tl-ic .ic{width:16px;height:16px}
+.sc-A .tl-ic.feed{background:var(--feed-soft);color:var(--feed)}
+.sc-A .tl-ic.sleep{background:var(--sleep-soft);color:var(--sleep)}
+.sc-A .tl-ic.dia{background:var(--dia-soft);color:var(--dia)}
+.sc-A .tl-txt{flex:1;min-width:0}
+.sc-A .tl-txt b{display:block;font-size:13.5px;font-weight:700}
+.sc-A .tl-txt small{display:block;font-size:10.5px;color:var(--mut);font-weight:600}
+.sc-A .tl-time{font-size:12px;font-weight:700;color:var(--ink2);font-variant-numeric:tabular-nums}
+
+/* ============================================================
+   方案 B：清新白绿 · 现代健康风（冷白底 / 薄荷绿 / 圆环进度 / 悬浮dock）
+   ============================================================ */
+.sc-B{
+  --bg:#F2F6F5;--card:#FFFFFF;--card2:#EDF3F1;--ink:#13241F;--ink2:#475D56;--mut:#7A8E87;--line:#E3ECE9;
+  --acc:#0E8A6D;--acc-soft:#DCF3EB;--acc-on:#FFFFFF;
+  --feed:#EE7343;--feed-soft:#FFECE3;--sleep:#4A7BF7;--sleep-soft:#E8EFFF;--dia:#7A63E8;--dia-soft:#EEEBFF;
+  --hero-bg:linear-gradient(135deg,#0E8F6F,#0B6E56);--hero-ink:#F2FFFA;
+  --r:16px;--shadow:0 8px 22px -14px rgba(14,60,50,.22);
+}
+.sc-B.dark{
+  --bg:#0C1615;--card:#142220;--card2:#1C2F2B;--ink:#ECF7F3;--ink2:#B8CFC7;--mut:#83A398;--line:#233936;
+  --acc:#43D6A8;--acc-soft:#173D33;--acc-on:#06261C;
+  --feed:#FF946B;--feed-soft:#3B2319;--sleep:#82A3FF;--sleep-soft:#1C2A4B;--dia:#A995FF;--dia-soft:#282347;
+  --hero-bg:linear-gradient(135deg,#134A3B,#0E372B);--hero-ink:#ECFFF8;
+  --shadow:0 8px 22px -14px rgba(0,0,0,.55);
+}
+.sc-B .ph-body{padding-bottom:92px}
+.sc-B .ph-hd{padding-bottom:4px}
+.sc-B .ph-ic{border-radius:14px}
+.sc-B .ph-who{border-radius:12px}
+
+.sc-B .b-hero{background:var(--hero-bg);color:var(--hero-ink);border-radius:20px;padding:15px 16px 14px;box-shadow:0 14px 28px -18px rgba(14,138,109,.6)}
+.sc-B .b-hero-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.sc-B .b-hero small{display:block;font-size:11.5px;opacity:.85;font-weight:600}
+.sc-B .b-hero-big{font-size:28px;font-weight:800;letter-spacing:-.01em;line-height:1.2;margin-top:3px;font-variant-numeric:tabular-nums}
+.sc-B .b-hero-sub{font-size:11px;opacity:.88;margin-top:4px;font-weight:600}
+.sc-B .ring-wrap{position:relative;width:74px;height:74px;flex:none}
+.sc-B .ring-wrap svg{width:74px;height:74px;transform:rotate(-90deg)}
+.sc-B .ring-txt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:15px;font-weight:800;line-height:1.1}
+.sc-B .ring-txt small{font-size:9px;opacity:.85;margin-top:2px}
+.sc-B .b-hero-bar{height:5px;border-radius:99px;background:rgba(255,255,255,.2);margin-top:12px;overflow:hidden}
+.sc-B .b-hero-bar i{display:block;height:100%;width:62%;background:#B9F5DC;border-radius:99px}
+.sc-B .b-hero-foot{display:flex;justify-content:space-between;font-size:10.5px;margin-top:6px;font-weight:600;opacity:.9}
+
+.sc-B .b-sec{font-size:12.5px;font-weight:800;color:var(--ink2);margin:14px 2px 9px;display:flex;justify-content:space-between}
+.sc-B .b-sec small{font-size:11px;color:var(--mut);font-weight:600}
+.sc-B .b-quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.sc-B .b-q{display:flex;flex-direction:column;align-items:center;gap:6px}
+.sc-B .b-qi{width:56px;height:56px;border-radius:20px;display:grid;place-items:center;color:#fff;box-shadow:0 10px 18px -12px rgba(0,0,0,.3)}
+.sc-B .b-qi .ic{width:24px;height:24px}
+.sc-B .b-qi.f{background:var(--feed)} .sc-B .b-qi.s{background:var(--sleep)} .sc-B .b-qi.d{background:var(--dia)} .sc-B .b-qi.m{background:var(--acc)}
+.sc-B .b-q span{font-size:12px;font-weight:800;color:var(--ink)}
+.sc-B .b-q small{font-size:9.5px;color:var(--mut);font-weight:600;margin-top:-3px}
+
+.sc-B .b-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.sc-B .b-tile{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:10px 12px}
+.sc-B .b-tile small{font-size:10.5px;color:var(--mut);font-weight:600;display:block}
+.sc-B .b-tile b{font-size:20px;font-weight:800;display:block;margin-top:2px;font-variant-numeric:tabular-nums;color:var(--ink)}
+.sc-B .b-tile b i{font-style:normal;font-size:11px;color:var(--mut);font-weight:600;margin-left:2px}
+.sc-B .b-pill{margin-top:8px;display:flex;gap:8px;align-items:center;background:var(--acc-soft);color:var(--acc);border-radius:12px;padding:7px 12px;font-size:11.5px;font-weight:700}
+.sc-B .b-pill span{margin-left:auto;font-variant-numeric:tabular-nums}
+
+.sc-B .tl{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:2px 12px}
+.sc-B .tl-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.sc-B .tl-row:last-child{border-bottom:0}
+.sc-B .tl-dot{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex:none}
+.sc-B .tl-dot .ic{width:15px;height:15px}
+.sc-B .tl-dot.feed{background:var(--feed-soft);color:var(--feed)}
+.sc-B .tl-dot.sleep{background:var(--sleep-soft);color:var(--sleep)}
+.sc-B .tl-dot.dia{background:var(--dia-soft);color:var(--dia)}
+.sc-B .tl-txt{flex:1;min-width:0}
+.sc-B .tl-txt b{display:block;font-size:13.5px;font-weight:700}
+.sc-B .tl-txt small{display:block;font-size:10.5px;color:var(--mut);font-weight:600}
+.sc-B .tl-time{font-size:11.5px;font-weight:700;color:var(--mut);font-variant-numeric:tabular-nums}
+
+.sc-B .tabbar{position:absolute;left:12px;right:12px;bottom:12px;background:var(--card);border:1px solid var(--line);border-radius:24px;box-shadow:0 14px 30px -16px rgba(0,0,0,.28);padding:8px 10px;z-index:5;gap:4px}
+.sc-B .tabbar .tb{flex:1;height:44px;border-radius:16px}
+.sc-B .tabbar .tb.on{background:var(--acc-soft);color:var(--acc)}
+
+/* ============================================================
+   方案 C：奶油陶土 · 亲和圆润（大圆角 / 柔色块宫格 / 大字号 / 胶囊dock）
+   ============================================================ */
+.sc-C{
+  --bg:#FBF3E4;--card:#FFFBF2;--card2:#F4E9D6;--ink:#33261C;--ink2:#5F4E40;--mut:#8B7867;--line:#F0E3CF;
+  --acc:#C05B36;--acc-soft:#FBE3D6;--acc-on:#FFF9F2;
+  --feed:#C4622F;--feed-soft:#FFE6D1;--sleep:#5A6EB8;--sleep-soft:#EAEFFA;--dia:#A4743F;--dia-soft:#F5E8D5;
+  --c-last1:#FFE8D4;--c-last1-i:#9B431A;--c-last2:#EAEFFC;--c-last2-i:#3A4E9C;
+  --c-f:#FFE4CC;--c-f-i:#8F3D16;--c-s:#E8EEFC;--c-s-i:#33479A;--c-d:#F3E7D5;--c-d-i:#6E4A24;--c-m:#F8E4EC;--c-m-i:#8B3558;
+  --r:24px;--shadow:0 6px 18px -12px rgba(120,80,40,.18);
+}
+.sc-C.dark{
+  --bg:#1C1511;--card:#29201A;--card2:#362B23;--ink:#F7ECE0;--ink2:#D4C2B0;--mut:#A8937F;--line:#3B2F26;
+  --acc:#ECA57F;--acc-soft:#3D261B;--acc-on:#2E170B;
+  --feed:#EEA272;--feed-soft:#3B271B;--sleep:#A9B8F5;--sleep-soft:#282E4C;--dia:#D8AE82;--dia-soft:#372B1E;
+  --c-last1:#35241A;--c-last1-i:#F3AE7E;--c-last2:#232A47;--c-last2-i:#B3C2FF;
+  --c-f:#362419;--c-f-i:#F2AD82;--c-s:#232B49;--c-s-i:#B4C3FF;--c-d:#33281C;--c-d-i:#E2BA8F;--c-m:#35212C;--c-m-i:#F3B8D0;
+  --shadow:0 6px 18px -12px rgba(0,0,0,.45);
+}
+.sc-C .ph-hd{padding-top:8px}
+.sc-C .ph-h1{font-size:29px}
+.sc-C .ph-body{padding-bottom:96px}
+.sc-C .ph-who{background:var(--acc);color:var(--acc-on);border:0;height:40px;font-size:13px}
+.sc-C .ph-who b{background:rgba(255,255,255,.22);color:inherit}
+.sc-C .ph-ic{border:0;background:var(--card2);width:40px;height:40px;color:var(--ink2)}
+
+.sc-C .c-baby{background:var(--card);border-radius:26px;padding:13px 16px;display:flex;align-items:center;justify-content:space-between;box-shadow:var(--shadow)}
+.sc-C .c-baby b{display:block;font-size:16px;font-weight:800}
+.sc-C .c-baby small{display:block;font-size:11.5px;color:var(--mut);font-weight:600;margin-top:1px}
+.sc-C .c-baby .pillb{background:var(--acc-soft);color:var(--acc);border-radius:999px;padding:7px 13px;font-size:12.5px;font-weight:800}
+
+.sc-C .c-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:11px}
+.sc-C .c-tile1{background:var(--c-last1);color:var(--c-last1-i);border-radius:24px;padding:11px 13px}
+.sc-C .c-tile2{background:var(--c-last2);color:var(--c-last2-i);border-radius:24px;padding:11px 13px}
+.sc-C .c-two small{display:block;font-size:11px;font-weight:700;opacity:.85}
+.sc-C .c-two b{display:block;font-size:20px;font-weight:800;margin-top:3px;line-height:1.2}
+.sc-C .c-two span{display:block;font-size:10.5px;font-weight:600;margin-top:3px;opacity:.85}
+
+.sc-C .c-sum{margin-top:10px;background:var(--card);border-radius:999px;padding:8px 13px;font-size:11.5px;font-weight:700;color:var(--ink2);display:flex;justify-content:space-between;box-shadow:var(--shadow)}
+.sc-C .c-sum b{color:var(--acc);font-weight:800}
+
+.sc-C .c-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:11px}
+.sc-C .c-cell{height:104px;border-radius:26px;padding:12px 14px;display:flex;flex-direction:column;justify-content:space-between;text-align:left}
+.sc-C .c-cell .ic{width:25px;height:25px;stroke-width:2}
+.sc-C .c-cell b{display:block;font-size:18px;font-weight:800;line-height:1.2}
+.sc-C .c-cell small{display:block;font-size:11px;font-weight:600;opacity:.85;margin-top:2px}
+.sc-C .c-cell.f{background:var(--c-f);color:var(--c-f-i)}
+.sc-C .c-cell.s{background:var(--c-s);color:var(--c-s-i)}
+.sc-C .c-cell.d{background:var(--c-d);color:var(--c-d-i)}
+.sc-C .c-cell.m{background:var(--c-m);color:var(--c-m-i)}
+
+.sc-C .sec-t{display:flex;justify-content:space-between;align-items:baseline;font-size:14.5px;font-weight:800;margin:15px 4px 8px}
+.sc-C .sec-t small{font-size:11.5px;color:var(--mut);font-weight:600}
+.sc-C .c-tl{display:flex;flex-direction:column;gap:8px}
+.sc-C .c-tr{background:var(--card);border-radius:20px;padding:10px 13px;display:flex;align-items:center;gap:10px;box-shadow:var(--shadow)}
+.sc-C .c-ti{width:36px;height:36px;border-radius:13px;display:grid;place-items:center;flex:none}
+.sc-C .c-ti .ic{width:18px;height:18px}
+.sc-C .c-ti.feed{background:var(--feed-soft);color:var(--feed)}
+.sc-C .c-ti.sleep{background:var(--sleep-soft);color:var(--sleep)}
+.sc-C .c-ti.dia{background:var(--dia-soft);color:var(--dia)}
+.sc-C .c-tt{flex:1;min-width:0}
+.sc-C .c-tt b{font-size:14px;font-weight:700;display:block}
+.sc-C .c-tt small{font-size:11px;color:var(--mut);font-weight:600}
+.sc-C .c-time{font-size:12px;font-weight:700;color:var(--ink2)}
+
+.sc-C .tabbar{position:absolute;left:14px;right:14px;bottom:14px;background:var(--card);border-radius:999px;box-shadow:0 12px 28px -14px rgba(60,30,10,.32);padding:6px;z-index:5;gap:2px}
+.sc-C .tabbar .tb{flex:1;height:46px;border-radius:999px;font-size:11.5px}
+.sc-C .tabbar .tb .ic{width:19px;height:19px}
+.sc-C .tabbar .tb.on{background:var(--acc);color:var(--acc-on)}
+
+/* ============================================================
+   弹层场景（夜间喂奶）通用
+   ============================================================ */
+.veil{position:absolute;inset:0;background:rgba(12,8,4,.52);z-index:8}
+.ph-sheet{position:absolute;left:0;right:0;bottom:0;z-index:9;background:var(--card);color:var(--ink);padding:16px 18px calc(20px + 4px);box-shadow:0 -14px 40px -14px rgba(0,0,0,.4)}
+.ph-sheet::before{content:"";display:block;width:38px;height:4px;border-radius:99px;background:var(--line);margin:0 auto 14px}
+.ph-sh-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.ph-sh-hd h4{font-size:18px;font-weight:800}
+.ph-x{width:32px;height:32px;border-radius:50%;background:var(--card2);display:grid;place-items:center;color:var(--ink2)}
+.ph-x .ic{width:15px;height:15px}
+.ph-seg{display:flex;background:var(--card2);border-radius:14px;padding:4px;gap:4px;margin-bottom:12px}
+.ph-seg span{flex:1;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:13.5px;font-weight:700;color:var(--mut)}
+.ph-seg span.on{background:var(--acc);color:var(--acc-on)}
+.ph-amt{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 8px}
+.ph-step{width:48px;height:48px;border-radius:16px;background:var(--card2);font-size:23px;font-weight:700;display:grid;place-items:center;color:var(--ink)}
+.ph-amt-val b{font-size:40px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+.ph-amt-val small{font-size:14px;font-weight:700;color:var(--mut);margin-left:4px}
+.ph-quick{display:flex;gap:8px;justify-content:center;margin-bottom:10px}
+.ph-quick span{height:34px;padding:0 13px;border-radius:999px;background:var(--card2);font-size:12.5px;font-weight:700;color:var(--ink2);display:inline-flex;align-items:center;font-variant-numeric:tabular-nums}
+.ph-quick span.on{background:var(--acc-soft);color:var(--acc)}
+.ph-timerow{display:flex;justify-content:space-between;align-items:center;background:var(--card2);border-radius:14px;padding:11px 13px;font-size:13px;font-weight:600;color:var(--ink2);margin-bottom:12px}
+.ph-timerow b{color:var(--ink);font-weight:700}
+.ph-save{width:100%;height:52px;border-radius:16px;background:var(--acc);color:var(--acc-on);font-size:16px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.ph-meta{font-size:10.5px;color:var(--mut);text-align:center;margin-top:10px;font-weight:600}
+
+/* 方案弹层差异化 */
+.sc-A .ph-sheet{border-radius:24px 24px 0 0}
+.sc-B .ph-sheet{border-radius:26px 26px 0 0}
+.sc-B .ph-step{border-radius:50%;background:var(--acc-soft);color:var(--acc)}
+.sc-B .ph-save{border-radius:14px}
+.sc-C .ph-sheet{border-radius:32px 32px 0 0;padding-bottom:26px}
+.sc-C .ph-seg{border-radius:999px}
+.sc-C .ph-seg span{border-radius:999px}
+.sc-C .ph-step{border-radius:50%}
+.sc-C .ph-save{border-radius:999px;height:56px}
+
+/* ============================================================
+   资产库页（浅色，适配三方案）
+   ============================================================ */
+.libp{background:var(--card);border-radius:var(--r);padding:14px 14px 14px;box-shadow:var(--shadow);border:1px solid var(--line)}
+.libp-hd{display:flex;align-items:center;gap:10px;padding:2px 2px 12px}
+.libp-mark{width:38px;height:38px;border-radius:13px;background:var(--acc-soft);color:var(--acc);display:grid;place-items:center;flex:none}
+.libp-mark .ic{width:19px;height:19px}
+.libp-t{flex:1;min-width:0}
+.libp-t h4{font-size:16.5px;font-weight:800;line-height:1.3}
+.libp-t p{font-size:10.5px;color:var(--mut);font-weight:600}
+.libp-cnt{font-size:11px;font-weight:700;color:var(--ink2);background:var(--card2);border-radius:999px;padding:5px 9px;white-space:nowrap}
+.acard{display:block;width:100%;text-align:left;border-radius:18px;padding:12px 12px 10px;background:var(--bg);border:1px solid var(--line)}
+.acard + .acard{margin-top:9px}
+.acard-top{display:flex;align-items:flex-start;gap:9px}
+.ac-ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;flex:none}
+.ac-ic .ic{width:19px;height:19px}
+.ac-ic.f{background:var(--feed-soft);color:var(--feed)}
+.ac-ic.d{background:var(--dia-soft);color:var(--dia)}
+.ac-info{flex:1;min-width:0}
+.ac-info b{display:block;font-size:14.5px;font-weight:800}
+.ac-info small{display:block;font-size:10px;color:var(--mut);font-weight:600;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ac-info em{font-style:normal;display:block;font-size:12.5px;font-weight:700;color:var(--ink2);margin-top:3px;font-variant-numeric:tabular-nums}
+.ac-days{text-align:right;flex:none}
+.ac-days small{display:block;font-size:10px;color:var(--mut);font-weight:600}
+.ac-days strong{display:block;font-size:21px;font-weight:800;color:var(--feed);line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ac-days strong i{font-style:normal;font-size:11px;margin-left:1px}
+.acard.dia .ac-days strong{color:var(--dia)}
+.ac-bar{height:6px;border-radius:99px;background:var(--card2);overflow:hidden;margin-top:10px}
+.ac-bar i{display:block;height:100%;background:var(--feed);border-radius:99px}
+.acard.dia .ac-bar i{background:var(--dia)}
+.ac-foot{display:flex;justify-content:space-between;font-size:10.5px;color:var(--mut);font-weight:600;margin-top:8px}
+.ac-foot span:last-child{font-weight:700;color:var(--ink2)}
+.soon-box{margin-top:12px;border:1px dashed var(--line);border-radius:16px;padding:12px;font-size:11.5px;color:var(--mut);text-align:center;font-weight:600}
+
+/* B 资产库卡片更现代（白底 + 胶囊标签） */
+.sc-B .libp{background:var(--card);border:0;border-radius:20px;box-shadow:var(--shadow)}
+.sc-B .acard{background:var(--card);border:1px solid var(--line);border-radius:16px}
+.sc-B .libp-cnt{background:var(--acc-soft);color:var(--acc)}
+.sc-B .libp-mark{border-radius:11px}
+.sc-B .ac-ic{border-radius:50%}
+
+/* C 资产库更圆润柔色块 */
+.sc-C .libp{border:0;border-radius:28px;padding:14px;background:var(--card)}
+.sc-C .libp-mark{border-radius:14px}
+.sc-C .libp-cnt{border-radius:999px;background:var(--acc-soft);color:var(--acc)}
+.sc-C .acard{border:0;border-radius:22px;padding:13px}
+.sc-C .acard.f-milk{background:var(--c-last1)}
+.sc-C .acard.dia{background:var(--c-d)}
+.sc-C .ac-info small{color:var(--ink2);opacity:.85}
+.sc-C .ac-info em{color:var(--ink)}
+.sc-C .ac-days strong{font-size:20px;color:var(--acc)}
+.sc-C .acard.dia .ac-days strong{color:var(--dia)}
+.sc-C .ac-foot{color:var(--ink2);font-weight:700}
+
+/* ============================================================
+   方案 D（定稿候选）：A 的布局 + C 的配色
+   继承 .sc-A 全部结构与尺寸（白卡+图标块、状态卡、贴底白卡导航、A 弹层），
+   色板换 C 奶油陶土，并做 WCAG AA 校正（所有正文/按钮组合 ≥ 4.6:1）
+   ============================================================ */
+.sc-A.sc-D{
+  --bg:#FBF3E4;--card:#FFFBF2;--card2:#F4E9D6;--ink:#33261C;--ink2:#5F4E40;--mut:#7B6958;--line:#EBDCC6;
+  --acc:#AC4626;--acc-soft:#FBE3D6;--acc-on:#FFF9F2;
+  --feed:#A84C1E;--feed-soft:#FFE6D1;--sleep:#4A5CA6;--sleep-soft:#EAEFFA;--dia:#8A5E2A;--dia-soft:#F5E8D5;
+  --r:18px;--shadow:0 6px 18px -12px rgba(120,80,40,.18);
+}
+.sc-A.sc-D.dark{
+  --bg:#1C1511;--card:#29201A;--card2:#362B23;--ink:#F7ECE0;--ink2:#D4C2B0;--mut:#A8937F;--line:#3B2F26;
+  --acc:#ECA57F;--acc-soft:#3D261B;--acc-on:#2E170B;
+  --feed:#EEA272;--feed-soft:#3B271B;--sleep:#A9B8F5;--sleep-soft:#282E4C;--dia:#D8AE82;--dia-soft:#372B1E;
+  --shadow:0 6px 18px -12px rgba(0,0,0,.45);
+}
+.sc-D .libp-cnt{background:var(--acc-soft);color:var(--acc)}
+.sc-D .acard{background:var(--bg)}
+.sc-D .mini-rem b{color:var(--acc)}
+
+/* ---------------- 单方案导出模式 ---------------- */
+body.only-one .top-nav, body.only-one .hero, body.only-one .pick-row, body.only-one .cmp-sec{display:none !important}
+body.only-one{background:#F1EDE5}
+body.only-one .wrap{padding:22px 26px 30px;max-width:none}
+body.only-one .dir-sec{margin-top:0;display:none}
+body.only-one .dir-sec.show{display:block;box-shadow:none}
+body.only-one .phones-row{margin-top:20px}
+
+@media (max-width:900px){
+  .phones-row{grid-template-columns:1fr}
+  .pick-row,.meta-grid{grid-template-columns:1fr}
+  .wrap{padding:18px 14px 40px}
+  .dir-sec{padding:20px 14px}
+  .cmp-sec{padding:20px 14px;overflow-x:auto}
+}
+</style>
+</head>
+<body>
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-bottle" viewBox="0 0 24 24"><path d="M10.2 2.8h3.6v2.8h-3.6z"/><rect x="7" y="5.6" width="10" height="15.6" rx="3.2"/><path d="M7 10h10M7 13.8h10"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.2 14.2A8.4 8.4 0 1 1 9.8 3.8a6.6 6.6 0 0 0 10.4 10.4Z"/></symbol>
+  <symbol id="i-diaper" viewBox="0 0 24 24"><path d="M5 6.5h14v3.6c0 4.4-3.1 7.9-7 7.9s-7-3.5-7-7.9z"/><path d="M9.4 14.2c1.8 1.3 3.4 1.3 5.2 0"/></symbol>
+  <symbol id="i-pill" viewBox="0 0 24 24"><rect x="3.6" y="8.4" width="16.8" height="7.2" rx="3.6"/><path d="M12 8.4v7.2"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19.5h16"/><path d="M7 16V11M12 16V6.5M17 16v-7"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><rect x="5" y="3.8" width="14" height="16.4" rx="3"/><path d="M8.8 9l1.6 1.6L13 8M8.8 14.6h6.4"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h3.6l2-5.6 4 11.2 2.2-5.6H21"/></symbol>
+  <symbol id="i-chest" viewBox="0 0 24 24"><rect x="3.5" y="7" width="17" height="12.5" rx="3"/><path d="M3.5 11h17M12 7v4.5"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5.5a6 6 0 0 1 12 0V16l1.5 2H4.5z"/><path d="M10 20.5h4"/></symbol>
+  <symbol id="i-ruler" viewBox="0 0 24 24"><rect x="8.2" y="2.8" width="7.6" height="18.4" rx="2.2"/><path d="M10.8 7h2.4M10.8 11h3.4M10.8 15h2.4"/></symbol>
+</svg>
+
+<div class="wrap">
+  <div class="top-nav">
+    <div class="brand"><span class="brand-dot">UI</span>喂养本 · 整套 UI 优化提案（同内容 / 同场景对比）</div>
+    <nav class="nav-links">
+      <a href="#dir-d" class="rec-link">D · A布局×C配色（你选的）</a>
+      <a href="#dir-a">方案 A · 纸账本精修</a>
+      <a href="#dir-b">方案 B · 清新白绿</a>
+      <a href="#dir-c">方案 C · 奶油陶土</a>
+      <a href="#compare">横向对比表</a>
+    </nav>
+  </div>
+
+  <section class="hero">
+    <div class="eyebrow">DESIGN DIRECTIONS · 2026-12-26</div>
+    <h1>同一套数据、三个视觉方向 —— 选一个，整套统一</h1>
+    <p>下面每套都画了同样三张图：① 记录首页（白天）② 深夜喂奶弹层（检验夜间刺眼度与单手操作）③ 统计·资产库页（检验刚确认的资产库在新风格下是否依然协调）。表格里写了落地成本与风险。点击下面卡片可直接跳到对应方案。</p>
+    <div class="hero-tags">
+      <span>不改后端 · 数据结构不动</span>
+      <span>保留自研滚轮 / 弹窗规范</span>
+      <span>全部含深色（深夜喂奶）适配</span>
+      <span>仅视觉与前端结构，PWA 照旧</span>
+    </div>
+  </section>
+
+  <div class="pick-row">
+    <a class="pick-card rec" href="#dir-d" style="border-color:#AC4626">
+      <span class="pick-tag" style="background:#AC4626;color:#fff">你选的组合 · 定稿候选</span>
+      <h3>A 布局 × C 配色</h3>
+      <p>保留 A 的白卡大按钮、单张状态卡与贴底导航，整套换成 C 的奶油底 + 陶土主色 + 杏色柔块；夜间是可可暖棕，陶土色做过 AA 对比度加深。</p>
+      <div class="dots"><i style="background:#FBF3E4"></i><i style="background:#FFFBF2"></i><i style="background:#AC4626"></i><i style="background:#FFE6D1"></i><i style="background:#1C1511"></i></div>
+    </a>
+    <a class="pick-card" href="#dir-a">
+      <span class="pick-tag">A · 布局来源（改动小）</span>
+      <h3>纸账本精修</h3>
+      <p>保留暖纸、墨褐、松青的识别度；把「大面积高饱和色块按钮」收敛成白卡 + 色块图标，夜间更柔和，信息层级更清楚。刚做好的资产库几乎不用改色。</p>
+      <div class="dots"><i style="background:#F6F1E7"></i><i style="background:#FFFDF9"></i><i style="background:#1E5B50"></i><i style="background:#A66616"></i><i style="background:#3F4C8A"></i></div>
+    </a>
+    <a class="pick-card" href="#dir-b">
+      <span class="pick-tag">B · 现代母婴 App 风</span>
+      <h3>清新白绿 · 数据仪表</h3>
+      <p>冷白底 + 薄荷翠绿 + 珊瑚橙 / 天空蓝彩色编码。首页用深绿渐变数据卡（奶量圆环）、彩色圆图标快记、悬浮圆角 Dock，信息密度更高、更像主流健康 App。</p>
+      <div class="dots"><i style="background:#F2F6F5"></i><i style="background:#FFFFFF"></i><i style="background:#0E8A6D"></i><i style="background:#EE7343"></i><i style="background:#4A7BF7"></i></div>
+    </a>
+    <a class="pick-card" href="#dir-c">
+      <span class="pick-tag">C · 温和母婴感 / 长辈友好</span>
+      <h3>奶油陶土 · 圆润亲和</h3>
+      <p>奶油底 + 陶土橘红强调，超大圆角和柔色块 2×2 操作宫格，字号整体放大、文案更口语，底部是胶囊悬浮 Dock。半夜和长辈单手都好按。</p>
+      <div class="dots"><i style="background:#FBF3E4"></i><i style="background:#FFFBF2"></i><i style="background:#C05B36"></i><i style="background:#FFE4CC"></i><i style="background:#E8EEFC"></i></div>
+    </a>
+  </div>
+
+  <!-- ================= 方案 D：A 布局 + C 配色（定稿候选） ================= -->
+  <section class="dir-sec" id="dir-d" style="border:2px solid #AC4626;padding:27px">
+    <div class="dir-top">
+      <div>
+        <div class="dir-kicker">DIRECTION D · 组合方案 <span class="badge-rec" style="background:#AC4626">你选的组合</span></div>
+        <h2>方案 D · A 的布局 + C 的配色（纸账本骨架 × 奶油陶土色板）</h2>
+        <p class="dir-lead">布局完全沿用 A：单张状态卡（距上次喂奶大数字 + 上次睡醒 + 四格今日小计）、白卡大按钮（色块图标 + 大字）、排泄三胶囊、统一卡片时间线、贴底横条导航；配色整套换 C：奶油纸底 <b>#FBF3E4</b>、米白卡 <b>#FFFBF2</b>、陶土橘红主色、杏色/雾蓝/米棕柔色图标块；夜间换 C 的可可暖棕底 <b>#1C1511</b>，主色转亮杏 <b>#ECA57F</b>。</p>
+      </div>
+      <div class="swatches">
+        <div class="sw"><i style="background:#FBF3E4"></i><small>奶油底</small></div>
+        <div class="sw"><i style="background:#FFFBF2"></i><small>米白卡</small></div>
+        <div class="sw"><i style="background:#AC4626"></i><small>陶土(AA)</small></div>
+        <div class="sw"><i style="background:#FFE6D1"></i><small>杏色块</small></div>
+        <div class="sw"><i style="background:#EAEFFA"></i><small>雾蓝块</small></div>
+        <div class="sw"><i style="background:#1C1511"></i><small>可可夜</small></div>
+      </div>
+    </div>
+    <div class="spec-chips">
+      <span>布局 100% = A（圆角 18px / 贴底导航 / A 弹层）</span><span>配色 100% = C 奶油陶土系</span><span>对比度 AA 校正：陶土 #C05B36→#AC4626</span><span>资产库沿用已定稿布局只换色</span>
+    </div>
+    <div class="phones-row" id="phones-d"></div>
+    <div class="meta-grid">
+      <div class="meta-box">
+        <h4>具体改了什么（相对线上现版）</h4>
+        <p>① 全局令牌换奶油陶土：背景奶油、卡片米白、主色陶土（原松青位置全部替换为陶土）；② 首页状态卡改成 A 的单卡结构（主数字 + 睡醒行 + 4 格汇总，新增「今日睡眠」小格）；③ 喂奶/睡眠大按钮由整块实色改米白卡 + 杏/蓝图标块，时间线收进统一卡片；④ 夜间改可可暖棕，深夜喂奶按钮不发光；⑤ 资产库布局不动，只随令牌换色。</p>
+      </div>
+      <div class="meta-box">
+        <h4>对比度与无障碍（AA 校正说明）</h4>
+        <p>C 原始色板里「#C05B36 陶土按钮配米白字」仅 4.19:1、杏底图标字 3.41:1，小字不达标。混搭版把浅色主文字陶土定为 <b>#AC4626</b>（白卡上 5.56:1、浅杏底上 4.66:1、配白字按钮 5.49:1），喂奶/睡眠/纸尿裤图标色同步加深到 <b>#A84C1E / #4A5CA6 / #8A5E2A</b>，全部 ≥4.7:1；色相不变，肉眼仍是同一个奶油陶土。</p>
+      </div>
+      <div class="meta-box">
+        <h4>落地范围</h4>
+        <p><b>低 – 中</b>：改 `app.css` 全局 token（含深色模式）、首页 `record.html` 状态卡与按钮局部结构、四 tab 选中态配色；资产库开发时直接用这套 token（奶粉详情的琥珀 hero 保留琥珀语义但调暖以融入奶油底）。后端与交互逻辑零改动。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 方案 A ================= -->
+  <section class="dir-sec" id="dir-a">
+    <div class="dir-top">
+      <div>
+        <div class="dir-kicker">DIRECTION A <span class="badge-rec">布局来源</span></div>
+        <h2>方案 A · 纸账本精修</h2>
+        <p class="dir-lead">方向一句话：「还是熟悉的纸账本，但更安静、更耐看、夜里不刺眼」。核心手法是<b>降噪</b>——现在首页两块大彩色按钮（琥珀 / 靛蓝实底）在视觉权重上盖过了状态卡，夜里也偏亮；改成白底大卡 + 彩色图标块，把颜色留给「重点数字」和「当前状态」。</p>
+      </div>
+      <div class="swatches">
+        <div class="sw"><i style="background:#F6F1E7"></i><small>暖纸底</small></div>
+        <div class="sw"><i style="background:#FFFDF9"></i><small>纸面卡</small></div>
+        <div class="sw"><i style="background:#1E5B50"></i><small>松青</small></div>
+        <div class="sw"><i style="background:#A66616"></i><small>琥珀</small></div>
+        <div class="sw"><i style="background:#3F4C8A"></i><small>靛蓝</small></div>
+        <div class="sw"><i style="background:#14110E"></i><small>夜灯</small></div>
+      </div>
+    </div>
+    <div class="spec-chips">
+      <span>圆角 18px（卡片）/ 13px（按钮）</span><span>边框 1px 暖线 + 极浅阴影</span><span>主色只用在动作、选中与进度</span><span>数字等宽 tabular-nums</span><span>时间线卡片化</span>
+    </div>
+    <div class="phones-row" id="phones-a"></div>
+    <div class="meta-grid">
+      <div class="meta-box">
+        <h4>具体改了什么</h4>
+        <p>① 喂奶 / 睡眠大按钮从整块实色改为白卡 + 色块图标，「记喂奶」副标直接显示上次奶量；② 状态卡突出「上次喂奶距今」主数字 + 四格今日小计；③ 时间线统一卡片容器，减小行间割裂；④ 深夜模式按钮改深棕 / 深靛低亮度，不再发光刺眼。</p>
+      </div>
+      <div class="meta-box">
+        <h4>适合谁</h4>
+        <p>家里人都已经习惯了现在的样子，不想重新学；重视深夜喂奶不刺眼、打开 1 秒看懂「上次几点喂、喂了多少」；希望刚定的资产库 UI 直接沿用不重画。</p>
+      </div>
+      <div class="meta-box">
+        <h4>落地成本与风险</h4>
+        <p><b>低 – 中</b>：主要改 `app.css` 令牌与卡片样式，`record.html` 微调首页状态卡 / 按钮结构；后端零改动，资产库（暖琥珀 + 暖棕）与深色系完全兼容。风险最小，长辈零学习成本。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 方案 B ================= -->
+  <section class="dir-sec" id="dir-b">
+    <div class="dir-top">
+      <div>
+        <div class="dir-kicker">DIRECTION B</div>
+        <h2>方案 B · 清新白绿 · 数据仪表</h2>
+        <p class="dir-lead">方向一句话：「像主流母婴健康 App 那样干净、明亮、一眼有数据感」。用冷白底与纯白卡拉开层次，薄荷绿做品牌主色，喂奶 / 睡眠 / 排泄各自有鲜明的高识别色；首页顶部做成深色数据卡，一眼看到距上次多久、今天喂了几次。</p>
+      </div>
+      <div class="swatches">
+        <div class="sw"><i style="background:#F2F6F5"></i><small>冷白底</small></div>
+        <div class="sw"><i style="background:#FFFFFF"></i><small>纯白卡</small></div>
+        <div class="sw"><i style="background:#0E8A6D"></i><small>薄荷绿</small></div>
+        <div class="sw"><i style="background:#EE7343"></i><small>珊瑚</small></div>
+        <div class="sw"><i style="background:#4A7BF7"></i><small>天空蓝</small></div>
+        <div class="sw"><i style="background:#0C1615"></i><small>深青夜</small></div>
+      </div>
+    </div>
+    <div class="spec-chips">
+      <span>圆角 16px / 圆图标按钮</span><span>深绿渐变 Hero + 圆环</span><span>一行四圆钮快记</span><span>悬浮圆角 Dock</span><span>深青夜间主题</span>
+    </div>
+    <div class="phones-row" id="phones-b"></div>
+    <div class="meta-grid">
+      <div class="meta-box">
+        <h4>具体改了什么</h4>
+        <p>① 状态卡升级为深绿渐变 Hero 卡：大号剩余间隔 + 今日次数圆环；② 喂奶/睡眠/排泄/用药改为四个彩色圆图标快记（更紧凑、首屏能多看 2 条时间线）；③ 底部 tab 改悬浮圆角 Dock；④ 资产库卡片改成白底圆角 + 彩色圆图标，进度用色更明快。</p>
+      </div>
+      <div class="meta-box">
+        <h4>适合谁</h4>
+        <p>喜欢现代、明亮、清爽的 App 质感；愿意接受首页布局变化（从「大按钮」变成「小圆钮 + 大状态卡」）；喜欢强色彩编码、一眼区分喂奶和睡眠。</p>
+      </div>
+      <div class="meta-box">
+        <h4>落地成本与风险</h4>
+        <p><b>中 – 高</b>：模板结构调整较多（Hero 圆环、圆钮快记、Dock），app.css 全局配色替换；暖纸账本感消失；家人已习惯的「喂奶大按钮位置/大小」变化最大，3 秒快记的肌肉记忆需要重新适应（圆钮热区仍保证 ≥56px）。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 方案 C ================= -->
+  <section class="dir-sec" id="dir-c">
+    <div class="dir-top">
+      <div>
+        <div class="dir-kicker">DIRECTION C</div>
+        <h2>方案 C · 奶油陶土 · 圆润亲和</h2>
+        <p class="dir-lead">方向一句话：「温柔、好亲近，奶奶半夜不用戴眼镜也能按对」。用奶油纸底 + 陶土橘红（比松青更暖、更有母婴温度），所有交互组件做成大圆角柔色块：浅色色块底 + 深同系文字（不用黑底白字硬切），字号整体上调 1–2px，触控目标更大。</p>
+      </div>
+      <div class="swatches">
+        <div class="sw"><i style="background:#FBF3E4"></i><small>奶油底</small></div>
+        <div class="sw"><i style="background:#FFFBF2"></i><small>米白卡</small></div>
+        <div class="sw"><i style="background:#C05B36"></i><small>陶土</small></div>
+        <div class="sw"><i style="background:#FFE4CC"></i><small>杏色块</small></div>
+        <div class="sw"><i style="background:#E8EEFC"></i><small>雾蓝块</small></div>
+        <div class="sw"><i style="background:#1C1511"></i><small>可可夜</small></div>
+      </div>
+    </div>
+    <div class="spec-chips">
+      <span>圆角 24–26px（胶囊 999px）</span><span>柔色块分层 · 几乎无边框</span><span>字号 +1~2px</span><span>2×2 大色块宫格</span><span>胶囊悬浮 Dock</span>
+    </div>
+    <div class="phones-row" id="phones-c"></div>
+    <div class="meta-grid">
+      <div class="meta-box">
+        <h4>具体改了什么</h4>
+        <p>① 顶部加「宝宝 6 周 6 天」状态条 + 大号陶土记录人钮；② 快捷记录变 2×2 柔色宫格（喂奶 / 睡眠 / 排泄 / 用药补剂），一格一个大动作，不再分按钮和胶囊两种尺寸；③ 底部变胶囊悬浮 Dock（选中项是实心胶囊）；④ 资产库内卡改成奶油色块卡（奶粉杏色、纸尿裤米棕），与整站圆角一致。</p>
+      </div>
+      <div class="meta-box">
+        <h4>适合谁</h4>
+        <p>奶奶 / 外婆参与度很高，或者自己特别吃「温柔母婴感」这一套；希望按钮越大越好、对比靠色块而非细线；喜欢圆润可爱但不想幼稚。</p>
+      </div>
+      <div class="meta-box">
+        <h4>落地成本与风险</h4>
+        <p><b>中</b>：首页宫格、状态双卡与 Dock 需要改 record.html + app.css；资产库圆角和内卡底色同步调整；风格最甜，品牌个性最强（不一定人人喜欢「陶土橘红」做主色）。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 横向对比 ================= -->
+  <section class="cmp-sec" id="compare">
+    <h2>横向对比与选择建议</h2>
+    <p class="sub">三套都不动后端、不动数据库，也不改已经定好的交互规则（自研时间/日期滚轮、居中输入弹窗、toast 撤销、共享口令）。区别在于「视觉气质」和「首页按钮形态」。</p>
+    <table class="cmp">
+      <thead>
+        <tr><th style="width:118px">维度</th><th style="background:#FBE3D6;color:#8C371B">D · A布局×C配色（你选的）</th><th>A · 纸账本精修</th><th>B · 清新白绿 · 数据仪表</th><th>C · 奶油陶土 · 圆润亲和</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>气质</td><td><strong>纸账本的骨架 + 奶油陶土的暖意</strong></td><td>温暖纸面、克制、像一本好用的账本</td><td>明亮清爽、现代健康 App、仪表盘感</td><td>柔和奶油、亲近、圆润母婴感</td></tr>
+        <tr><td>主色</td><td><strong>陶土 #AC4626（C 色相 AA 加深）</strong></td><td>松青 #1E5B50</td><td>薄荷绿 #0E8A6D</td><td>陶土橘红 #C05B36</td></tr>
+        <tr><td>喂奶 / 睡眠配色</td><td>杏色块（深杏字）/ 雾蓝块</td><td>琥珀 #A66616 / 靛蓝 #3F4C8A（沿用）</td><td>珊瑚橙 #EE7343 / 天空蓝 #4A7BF7</td><td>杏色块 / 雾蓝块（色块内深字）</td></tr>
+        <tr><td>首页记录按钮</td><td>A 的白卡大按钮（色块图标 + 大字）</td><td>白卡大按钮（图标色块 + 大字）</td><td>四个彩色圆图标快记（更小更紧凑）</td><td>2×2 柔色宫格（最大最好按）</td></tr>
+        <tr><td>状态卡</td><td>A 的单卡：上次喂奶主数字 + 睡醒 + 4 格</td><td>上次喂奶主数字 + 上次睡醒 + 4 格汇总</td><td>深绿渐变 Hero + 次数圆环 + 今日小卡</td><td>两张柔色大卡（上次喂奶 / 上次睡醒）</td></tr>
+        <tr><td>底部导航</td><td>A 的贴底横条（选中浅杏胶囊底 + 陶土字）</td><td>白底横条（选中浅松青胶囊底）</td><td>悬浮圆角 Dock</td><td>悬浮胶囊 Dock（选中实心胶囊）</td></tr>
+        <tr><td>深夜体验</td><td>C 的可可暖棕底 + 亮杏主色（柔和）</td><td>暖黑低蓝光，按钮不发光，最护眠</td><td>深青底 + 薄荷高光，清晰偏冷</td><td>可可暖棕底，杏色柔光，也偏暖</td></tr>
+        <tr><td>长辈适应</td><td><strong>★★★★★ 按钮位置形状不变，只更暖</strong></td><td>★★★★★ 几乎零学习成本</td><td>★★★☆☆ 按钮变小，需要重新找位置</td><td>★★★★★ 大按钮大字最友好</td></tr>
+        <tr><td>资产库影响</td><td><strong>布局零重画</strong>，只随 token 换色</td><td><strong>零重画</strong>，直接沿用刚定的稿</td><td>卡片换色 / 图标变圆，重画量小</td><td>圆角加大、内卡改柔色块，需同步改</td></tr>
+        <tr><td>前端改动量</td><td><strong>低 – 中</strong>（app.css token + 首页局部）</td><td><strong>低 – 中</strong>（主要 app.css + 首页局部）</td><td>中 – 高（首页结构 / Dock / 全局配色）</td><td>中（首页宫格 / Dock / 圆角体系）</td></tr>
+      </tbody>
+    </table>
+    <p class="sub" style="margin-top:14px">也可以混搭：例如「A 的纸账本配色 + C 的大圆角宫格按钮」「B 的白绿配色 + A 的白卡大按钮」。告诉我组合方式即可。</p>
+  </section>
+</div>
+
+<script>
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const ICON = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+
+function statusBar() {
+  return `<div class="ph-status"><span>20:05</span><span class="ph-sig"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><span style="width:2px"></span><span class="ph-batt"></span></span></div>`;
+}
+
+function head(sc, mode) {
+  if (mode === 'asset') {
+    return `<div class="ph-hd"><div><div class="ph-eyebrow">资产库 · 统计</div><div class="ph-h1">统计</div></div>
+      <div class="ph-right"><div class="ph-who"><b>爸</b>爸爸</div><div class="ph-ic">${ICON('gear')}</div></div></div>`;
+  }
+  return `<div class="ph-hd"><div><div class="ph-eyebrow">宝宝今天 6 周 6 天 ›</div><div class="ph-h1">今天</div></div>
+    <div class="ph-right"><div class="ph-who"><b>爸</b>爸爸</div><div class="ph-ic">${ICON('gear')}</div></div></div>`;
+}
+
+function tabbar(sc, active) {
+  const items = [['bottle', '记录'], ['list', '清单'], ['pulse', '健康'], ['chart', '统计']];
+  return `<div class="tabbar">${items.map((it, i) => `<div class="tb ${i === active ? 'on' : ''}">${ICON(it[0])}<span>${it[1]}</span></div>`).join('')}</div>`;
+}
+
+function timelineRows() {
+  return `
+    <div class="tl-row"><span class="tl-ic feed">${ICON('bottle')}</span><div class="tl-txt"><b>奶粉 120 ml</b><small>爸爸</small></div><span class="tl-time">20:00</span></div>
+    <div class="tl-row"><span class="tl-ic dia">${ICON('diaper')}</span><div class="tl-txt"><b>大便</b><small>妈妈</small></div><span class="tl-time">19:12</span></div>
+    <div class="tl-row"><span class="tl-ic sleep">${ICON('moon')}</span><div class="tl-txt"><b>睡眠 · 1小时25分</b><small>16:35 – 18:00 · 妈妈</small></div><span class="tl-time">18:00</span></div>`;
+}
+
+function recordBodyA() {
+  return `
+    <div class="mini-rem">${ICON('bell')} 维生素D3滴剂 · 今晚 21:00 提醒 <b>已服</b></div>
+    <div class="a-stat">
+      <div class="a-hero-line"><small>距上次喂奶</small><b>1 小时 18 分</b></div>
+      <div class="a-sub">20:00 · 奶粉 120 ml · 爸爸</div>
+      <div class="a-wake"><span>上次睡醒 <b>35 分钟前</b></span><span>睡了 1 小时 25 分</span></div>
+      <div class="a-four">
+        <div><small>今日奶量</small><b>680<i>ml</i></b></div>
+        <div><small>今日大便</small><b>2<i>次</i></b></div>
+        <div><small>今日小便</small><b>6<i>次</i></b></div>
+        <div><small>今日睡眠</small><b>10<i>时</i></b></div>
+      </div>
+    </div>
+    <div class="a-acts">
+      <div class="a-act"><span class="sq feed">${ICON('bottle')}</span><div><b>记喂奶</b><small>母乳 · 奶粉</small></div></div>
+      <div class="a-act"><span class="sq sleep">${ICON('moon')}</span><div><b>开始睡眠</b><small>点一下计时</small></div></div>
+    </div>
+    <div class="a-dia"><span>大便</span><span>小便</span><span>都有</span></div>
+    <div class="sec-t">今日时间线 <small>14 条 · 补录</small></div>
+    <div class="tl">${timelineRows()}</div>`;
+}
+
+function recordBodyB() {
+  const circ = 2 * Math.PI * 27;
+  const off = (circ * (1 - 0.62)).toFixed(1);
+  return `
+    <div class="b-hero">
+      <div class="b-hero-top">
+        <div><small>距离上次喂奶</small><div class="b-hero-big">1小时18分</div><div class="b-hero-sub">20:00 · 奶粉 120 ml</div></div>
+        <div class="ring-wrap">
+          <svg viewBox="0 0 74 74"><circle cx="37" cy="37" r="27" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="7"/><circle cx="37" cy="37" r="27" fill="none" stroke="#B9F5DC" stroke-width="7" stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${off}"/></svg>
+          <div class="ring-txt">6次<small>今日已喂</small></div>
+        </div>
+      </div>
+      <div class="b-hero-bar"><i></i></div>
+      <div class="b-hero-foot"><span>今日奶量 680 ml</span><span>母乳 360 · 奶粉 320</span></div>
+    </div>
+    <div class="b-sec">快速记录 <small>点一下即记</small></div>
+    <div class="b-quick">
+      <div class="b-q"><span class="b-qi f">${ICON('bottle')}</span><span>喂奶</span><small>120 ml</small></div>
+      <div class="b-q"><span class="b-qi s">${ICON('moon')}</span><span>睡眠</span><small>计时</small></div>
+      <div class="b-q"><span class="b-qi d">${ICON('diaper')}</span><span>排泄</span><small>大便/小便</small></div>
+      <div class="b-q"><span class="b-qi m">${ICON('pill')}</span><span>用药</span><small>补剂</small></div>
+    </div>
+    <div class="b-two">
+      <div class="b-tile"><small>上次睡醒</small><b>35<i>分钟前</i></b></div>
+      <div class="b-tile"><small>今日睡眠</small><b>10<i>小时20分</i></b></div>
+    </div>
+    <div class="b-pill">${ICON('diaper')} 今日大小便 <span>大便 2 · 小便 6</span></div>
+    <div class="b-sec">今日时间线 <small>14 条 · ＋补录</small></div>
+    <div class="tl">${timelineRows()}</div>`;
+}
+
+function recordBodyC() {
+  return `
+    <div class="c-baby"><div><b>宝宝 6 周 6 天</b><small>今天已记 14 条 · 一切顺手</small></div><span class="pillb">＋ 补录</span></div>
+    <div class="c-two">
+      <div class="c-tile1"><small>上次喂奶</small><b>1小时18分</b><span>20:00 · 奶粉 120 ml</span></div>
+      <div class="c-tile2"><small>上次睡醒</small><b>35 分钟</b><span>睡了 1小时25分</span></div>
+    </div>
+    <div class="c-sum"><span>今日奶量 <b>680 ml</b></span><span>大便 2 · 小便 6</span></div>
+    <div class="c-grid">
+      <div class="c-cell f">${ICON('bottle')}<div><b>记喂奶</b><small>母乳 / 奶粉</small></div></div>
+      <div class="c-cell s">${ICON('moon')}<div><b>睡眠计时</b><small>点一下开始</small></div></div>
+      <div class="c-cell d">${ICON('diaper')}<div><b>记排泄</b><small>大便 · 小便</small></div></div>
+      <div class="c-cell m">${ICON('pill')}<div><b>用药补剂</b><small>维生素 D3 到点</small></div></div>
+    </div>
+    <div class="sec-t">今天的时间线 <small>14 条 ›</small></div>
+    <div class="c-tl">
+      <div class="c-tr"><span class="c-ti feed">${ICON('bottle')}</span><div class="c-tt"><b>奶粉 120 ml</b><small>爸爸记录</small></div><span class="c-time">20:00</span></div>
+      <div class="c-tr"><span class="c-ti dia">${ICON('diaper')}</span><div class="c-tt"><b>大便</b><small>妈妈记录</small></div><span class="c-time">19:12</span></div>
+    </div>`;
+}
+
+function sheetOverlay() {
+  return `
+    <div class="veil"></div>
+    <div class="ph-sheet">
+      <div class="ph-sh-hd"><h4>记录喂奶</h4><span class="ph-x">${ICON('x')}</span></div>
+      <div class="ph-seg"><span>母乳</span><span class="on">奶粉</span></div>
+      <div class="ph-amt"><span class="ph-step">−</span><div class="ph-amt-val"><b>120</b><small>ml</small></div><span class="ph-step">＋</span></div>
+      <div class="ph-quick"><span>60</span><span>90</span><span class="on">120</span><span>150</span></div>
+      <div class="ph-timerow"><span>时间</span><b>今天 20:05 ▾</b></div>
+      <div class="ph-save">保存 · 奶粉 120 ml</div>
+      <div class="ph-meta">记录人 · 爸爸 · 保存后 toast 5 秒内可撤销</div>
+    </div>`;
+}
+
+function assetBodyA() {
+  return `
+    <section class="libp">
+      <div class="libp-hd">
+        <span class="libp-mark">${ICON('chest')}</span>
+        <div class="libp-t"><h4>宝宝资产库</h4><p>奶粉与纸尿裤实时储备 · 消耗联动</p></div>
+        <span class="libp-cnt">2 项在管</span>
+      </div>
+      <button class="acard">
+        <div class="acard-top">
+          <span class="ac-ic f">${ICON('bottle')}</span>
+          <span class="ac-info"><b>奶粉</b><small>云朵牧场 有机 1 段</small><em>余 2.5 罐 · 422 g</em></span>
+          <span class="ac-days"><small>预计可用</small><strong>约 19 <i>天</i></strong></span>
+        </div>
+        <div class="ac-bar"><i style="width:53%"></i></div>
+        <div class="ac-foot"><span>本罐已耗 84 勺（378 g）</span><span>详情 ›</span></div>
+      </button>
+      <button class="acard dia">
+        <div class="acard-top">
+          <span class="ac-ic d">${ICON('diaper')}</span>
+          <span class="ac-info"><b>纸尿裤</b><small>单一总库存 · 排泄自动扣 1 片</small><em>余 232 片</em></span>
+          <span class="ac-days"><small>预计可用</small><strong>约 29 <i>天</i></strong></span>
+        </div>
+        <div class="ac-bar"><i style="width:81%"></i></div>
+        <div class="ac-foot"><span>近 7 天已用 56 片 · 日均 8 片</span><span>详情 ›</span></div>
+      </button>
+    </section>
+    <div class="soon-box">更多统计 · 喝奶 / 睡眠 / 排泄趋势后续再讨论</div>`;
+}
+
+function assetBodyB() {
+  return assetBodyA();
+}
+function assetBodyC() {
+  const html = assetBodyA().replace('class="acard"', 'class="acard f-milk"');
+  return html;
+}
+
+function buildPhone(sc, kind) {
+  const cls = sc === 'D' ? 'sc-A sc-D' : sc === 'A' ? 'sc-A' : sc === 'B' ? 'sc-B' : 'sc-C';
+  const darkCls = kind === 'sheet' ? ' dark' : '';
+  const active = kind === 'asset' ? 3 : 0;
+  const useA = sc === 'A' || sc === 'D';
+  let body = '';
+  if (kind === 'record') body = useA ? recordBodyA() : sc === 'B' ? recordBodyB() : recordBodyC();
+  else if (kind === 'sheet') {
+    body = (useA ? recordBodyA() : sc === 'B' ? recordBodyB() : recordBodyC()) + sheetOverlay();
+  } else body = useA ? assetBodyA() : sc === 'B' ? assetBodyB() : assetBodyC();
+  return `<div class="pw"><div class="cap">${kind === 'record' ? '记录首页 · 白天' : kind === 'sheet' ? '深夜喂奶弹层 <small>检验夜间舒适度</small>' : '统计 · 资产库（浅色）'}</div>
+    <div class="ph ${cls}${darkCls}">${statusBar()}${head(sc, kind === 'asset' ? 'asset' : 'record')}<div class="ph-body">${body}</div>${tabbar(sc, active)}</div></div>`;
+}
+
+$('#phones-a').innerHTML = ['record', 'sheet', 'asset'].map((k) => buildPhone('A', k)).join('');
+$('#phones-b').innerHTML = ['record', 'sheet', 'asset'].map((k) => buildPhone('B', k)).join('');
+$('#phones-c').innerHTML = ['record', 'sheet', 'asset'].map((k) => buildPhone('C', k)).join('');
+$('#phones-d').innerHTML = ['record', 'sheet', 'asset'].map((k) => buildPhone('D', k)).join('');
+
+// 导出单方案整图：?only=a|b|c|d
+const only = new URLSearchParams(location.search).get('only');
+if (only) {
+  document.body.classList.add('only-one');
+  const map = { a: 'dir-a', b: 'dir-b', c: 'dir-c', d: 'dir-d' };
+  const el = document.getElementById(map[only] || 'dir-a');
+  if (el) el.classList.add('show');
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,1469 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>喂养本 · 宝宝资产库 UI 原型</title>
+<style>
+/* ============================================================
+   喂养本 · 宝宝资产库 UI 原型
+   沿用设计令牌（夜灯下的纸账本：暖纸底、墨褐字、松青主色）
+   奶粉 = --feed（琥珀），纸尿裤 = --diaper（暖棕），预警 = --danger
+   ============================================================ */
+:root{
+  --bg:#F6F0E6; --surface:#FFFCF7; --surface-2:#EFE6D8;
+  --ink:#2A231D; --ink-2:#5A5148; --ink-3:#6E6459;
+  --line:#E2D7C6; --line-strong:#CFC2AE;
+  --primary:#1E5B50; --on-primary:#FFFDF8; --primary-soft:#DFEDE8;
+  --feed:#975810;  --on-feed:#FFFBF4;  --feed-soft:#F6E6CE;
+  --sleep:#3F4C8A; --on-sleep:#F8F8FF; --sleep-soft:#E4E7F5;
+  --diaper:#7A5130;--on-diaper:#FFFBF4;--diaper-soft:#EFE1D1;
+  --growth:#2F6B48;--on-growth:#F6FCF7; --growth-soft:#DCEBDF;
+  --vax:#2E6C7A;   --on-vax:#F6FCFD;    --vax-soft:#DCEBEF;
+  --med:#8A3B5C;   --on-med:#FFFAFC;    --med-soft:#F3E2EA;
+  --danger:#A33128; --on-danger:#FFFDF8; --danger-soft:#F6E0DC;
+  --stage:#E8E0D1; --stage-ink:#3B3025; --stage-ink-2:#6E6459; --stage-line:#CFC2AE;
+  --toast-bg:#2A231D; --toast-fg:#FBF6EC;
+  --dev-ring:#252019;
+  --shadow-1:0 1px 2px rgba(60,42,20,.07), 0 6px 18px -8px rgba(60,42,20,.16);
+  --shadow-2:0 18px 48px -14px rgba(40,28,12,.42);
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+[data-theme="dark"]{
+  --bg:#13110E; --surface:#1E1A16; --surface-2:#2A241D;
+  --ink:#F4EDE1; --ink-2:#CDC2B3; --ink-3:#9F9486;
+  --line:#352E26; --line-strong:#4A4034;
+  --primary:#79C4B2; --on-primary:#08251F; --primary-soft:#1B3A34;
+  --feed:#E1A052;  --on-feed:#2A1904;  --feed-soft:#382915;
+  --sleep:#96A3E6; --on-sleep:#10163A; --sleep-soft:#232A4E;
+  --diaper:#C99B6C;--on-diaper:#241505;--diaper-soft:#33261A;
+  --growth:#84C69A;--on-growth:#0A2413; --growth-soft:#1D3327;
+  --vax:#8FD0DC;   --on-vax:#062026;    --vax-soft:#16343B;
+  --med:#E6A0C0;   --on-med:#2B0F1C;    --med-soft:#3A1F2D;
+  --danger:#F08A7E; --on-danger:#23110E; --danger-soft:#3C1E19;
+  --stage:#0C0A08; --stage-ink:#E9DFD1; --stage-ink-2:#9F9486; --stage-line:#4A4034;
+  --toast-bg:#F4EDE1; --toast-fg:#201A14;
+  --dev-ring:#2B251E;
+  --shadow-1:0 1px 2px rgba(0,0,0,.4), 0 8px 20px -10px rgba(0,0,0,.55);
+  --shadow-2:0 20px 50px -14px rgba(0,0,0,.8);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  min-height:100vh; min-height:100dvh;
+  background:var(--stage); color:var(--stage-ink);
+  font-family:"PingFang SC","HarmonyOS Sans SC","MiSans","Noto Sans SC","Source Han Sans SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased;
+  display:flex; flex-direction:column; align-items:center;
+  gap:18px; padding:20px 16px 36px;
+  background-image:radial-gradient(color-mix(in srgb, var(--stage-line) 55%, transparent) 1px, transparent 1px);
+  background-size:22px 22px;
+}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,p{margin:0}
+ul{margin:0;padding:0;list-style:none}
+:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:8px}
+.ic{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+[hidden]{display:none !important}
+em,i{font-style:normal}
+
+/* ---------- 桌面工具条 ---------- */
+.bar{width:100%;max-width:1180px;display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap}
+.bar-title{display:flex;align-items:baseline;gap:10px;font-weight:800;font-size:16px;letter-spacing:.02em}
+.bar-title em{font-weight:500;font-size:12px;color:var(--stage-ink-2);letter-spacing:.06em}
+.bar-hint{font-size:12.5px;color:var(--stage-ink-2);flex:1;min-width:240px;line-height:1.5}
+.bar-actions{display:flex;gap:8px;flex-wrap:wrap}
+.bar-btn{display:inline-flex;align-items:center;gap:5px;height:36px;padding:0 13px;border-radius:999px;border:1px solid var(--stage-line);color:var(--stage-ink);font-size:13px;font-weight:700;background:color-mix(in srgb, var(--surface) 55%, transparent)}
+.bar-btn.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+
+/* ---------- 手机框 ---------- */
+.device{
+  width:390px; height:844px; max-height:calc(100dvh - 120px);
+  position:relative; overflow:hidden; border-radius:46px; background:var(--bg);
+  box-shadow:0 0 0 10px var(--dev-ring), 0 40px 80px -30px rgba(0,0,0,.55);
+  font-size:16px; color:var(--ink); line-height:1.45;
+}
+@media (max-width:760px){
+  body{padding:0;gap:0;display:block;background:var(--bg);background-image:none}
+  .bar{display:none}
+  .device{width:100vw;height:100vh;height:100dvh;max-height:none;border-radius:0;box-shadow:none}
+}
+
+/* ---------- 外壳 ---------- */
+.app{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--ink)}
+.screen{position:absolute;inset:0;display:none;flex-direction:column;background:var(--bg)}
+.screen.on{display:flex;animation:pageIn .22s var(--ease)}
+@keyframes pageIn{from{opacity:.55;transform:translateY(4px)}to{opacity:1;transform:none}}
+.topbar{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;padding:calc(24px + env(safe-area-inset-top)) 20px 8px;flex:none}
+.top-left{min-width:0}
+.eyebrow{font-size:11.5px;letter-spacing:.1em;color:var(--ink-3);font-weight:600}
+.topbar h1{font-size:27px;font-weight:800;letter-spacing:.01em;line-height:1.2;margin-top:3px}
+.top-actions{display:flex;align-items:center;gap:8px;padding-bottom:2px;flex:none}
+.who{display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 12px 0 6px;border-radius:999px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-1);font-size:14px;font-weight:600;color:var(--ink)}
+.who-dot{width:32px;height:32px;border-radius:50%;background:var(--primary-soft);color:var(--primary);display:grid;place-items:center;font-size:14px;font-weight:800}
+.who .caret{font-size:10px;color:var(--ink-3);margin-left:-2px}
+.icon-btn{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--ink-2);background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-1);flex:none}
+.icon-btn .ic{width:20px;height:20px}
+.icon-btn.plain{box-shadow:none;border:0;background:var(--surface-2);width:38px;height:38px}
+.icon-btn.plain .ic{width:18px;height:18px}
+.pages{flex:1;min-height:0;overflow-y:auto;padding:6px 20px 26px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.pages::-webkit-scrollbar{display:none}
+
+/* ---------- 底部 Tab ---------- */
+.tabbar{flex:none;display:flex;background:var(--surface);border-top:1px solid var(--line);padding:6px 14px calc(8px + env(safe-area-inset-bottom))}
+.tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0 4px;min-height:52px;font-size:11.5px;font-weight:600;color:var(--ink-3);letter-spacing:.04em}
+.tabbar button.on{color:var(--primary)}
+.tabbar .ic{width:23px;height:23px}
+
+/* ---------- 统计页 · 资产库面板 ---------- */
+.demo-cap{font-size:11px;font-weight:700;color:var(--ink-3);letter-spacing:.06em;margin:12px 4px 6px}
+.rem-card{display:flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:8px 10px 8px 12px;box-shadow:var(--shadow-1)}
+.rem-card.warn{border-color:color-mix(in srgb, var(--danger) 40%, var(--line));background:color-mix(in srgb, var(--danger-soft) 26%, var(--surface))}
+.rem-main{flex:1;min-width:0;display:flex;align-items:center;gap:10px;text-align:left;color:inherit}
+.rem-ic{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--feed-soft);color:var(--feed)}
+.rem-ic .ic{width:19px;height:19px}
+.rem-body{min-width:0;flex:1}
+.rem-t{display:block;font-size:14px;font-weight:700;color:var(--ink);line-height:1.35}
+.rem-d{display:block;font-size:11.5px;color:var(--danger);font-weight:600;line-height:1.4;margin-top:1px}
+.rem-act{flex:none;display:inline-flex;align-items:center;justify-content:center;height:38px;padding:0 12px;border-radius:12px;font-size:13px;font-weight:700;background:var(--feed);color:var(--on-feed)}
+
+.lib{margin-top:10px;background:var(--surface);border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow-1);padding:14px 14px 14px}
+.lib-head{display:flex;align-items:center;gap:11px;padding:2px 2px 12px}
+.lib-mark{width:40px;height:40px;border-radius:14px;background:var(--primary-soft);color:var(--primary);display:grid;place-items:center;flex:none}
+.lib-mark .ic{width:21px;height:21px}
+.lib-titles{flex:1;min-width:0}
+.lib-titles h2{font-size:17px;font-weight:800;letter-spacing:.01em;line-height:1.3}
+.lib-titles p{font-size:11.5px;color:var(--ink-3);font-weight:600;margin-top:1px;line-height:1.45}
+.lib-count{flex:none;font-size:11.5px;font-weight:700;color:var(--ink-2);background:var(--surface-2);border-radius:999px;padding:5px 10px;white-space:nowrap}
+.lib-list{display:flex;flex-direction:column;gap:10px}
+
+.asset-card{display:block;width:100%;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:13px 13px 11px;transition:transform .15s var(--ease),border-color .15s,background .15s}
+.asset-card:active{transform:scale(.988)}
+.asset-card.warn{border-color:color-mix(in srgb, var(--danger) 42%, var(--line));background:color-mix(in srgb, var(--danger-soft) 30%, var(--bg))}
+.asset-top{display:flex;align-items:flex-start;gap:10px}
+.asset-ic{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;flex:none}
+.asset-ic .ic{width:21px;height:21px}
+.asset-ic.milk{background:var(--feed-soft);color:var(--feed)}
+.asset-ic.diaper{background:var(--diaper-soft);color:var(--diaper)}
+.asset-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.asset-name{font-size:15.5px;font-weight:800;color:var(--ink);line-height:1.3}
+.asset-prod{font-size:11px;font-weight:600;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
+.asset-qty{font-size:13.5px;font-weight:700;color:var(--ink-2);margin-top:3px;font-variant-numeric:tabular-nums}
+.asset-days{flex:none;display:flex;flex-direction:column;align-items:flex-end;padding-top:1px;margin-left:4px}
+.days-cap{font-size:10.5px;font-weight:600;color:var(--ink-3);letter-spacing:.04em}
+.days-num{font-size:23px;font-weight:800;line-height:1.2;font-variant-numeric:tabular-nums;letter-spacing:-.01em;color:var(--feed);white-space:nowrap}
+.days-num small{font-size:11.5px;font-weight:700;margin-left:1px;letter-spacing:0}
+.asset-card.diaper .days-num{color:var(--diaper)}
+.asset-card.warn .days-num{color:var(--danger)}
+.asset-bar{height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden;margin-top:11px}
+.asset-bar i{display:block;height:100%;border-radius:99px;background:var(--feed);transition:width .4s var(--ease)}
+.asset-card.diaper .asset-bar i,.asset-bar.diaper i{background:var(--diaper)}
+.asset-bar.lg{height:8px;margin-top:9px}
+.asset-card.warn .asset-bar{background:color-mix(in srgb, var(--danger-soft) 70%, var(--surface-2))}
+.asset-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px;font-size:11.5px;color:var(--ink-3);font-weight:600;line-height:1.45}
+.asset-foot .chev{color:var(--line-strong);display:grid;place-items:center;flex:none}
+.asset-foot .chev .ic{width:15px;height:15px}
+.warn-pills{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.warn-pill{display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:700;color:var(--danger);background:var(--danger-soft);border-radius:999px;padding:3px 8px;line-height:1.4}
+.warn-pill .ic{width:11px;height:11px;stroke-width:2.2}
+
+.stats-soon{display:flex;align-items:center;gap:11px;margin-top:14px;padding:13px 14px;border:1px dashed var(--line-strong);border-radius:18px;color:var(--ink-3)}
+.ss-ic{width:34px;height:34px;border-radius:12px;background:var(--surface-2);display:grid;place-items:center;flex:none}
+.ss-ic .ic{width:18px;height:18px}
+.ss-txt{flex:1;min-width:0}
+.ss-txt strong{display:block;font-size:13px;font-weight:700;color:var(--ink-2)}
+.ss-txt p{font-size:11.5px;color:var(--ink-3);line-height:1.5;margin-top:1px}
+.ss-tag{flex:none;font-size:10.5px;font-weight:700;background:var(--surface-2);border-radius:999px;padding:4px 8px;color:var(--ink-3)}
+.proto-foot{font-size:11px;color:var(--ink-3);line-height:1.6;text-align:center;margin:16px 6px 0}
+
+/* ---------- 空状态 ---------- */
+.empty-state{margin-top:10px;padding:28px 18px 22px;border:1px dashed var(--line-strong);border-radius:24px;text-align:center;background:color-mix(in srgb, var(--surface) 72%, transparent)}
+.empty-state .es-ic{width:58px;height:58px;border-radius:19px;background:var(--primary-soft);color:var(--primary);display:inline-grid;place-items:center;margin-bottom:12px}
+.empty-state .es-ic .ic{width:28px;height:28px}
+.empty-state h2{font-size:18px;font-weight:800}
+.empty-state p{font-size:13px;color:var(--ink-3);line-height:1.65;margin:6px auto 16px;max-width:270px}
+.btn-wide{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:52px;border-radius:16px;font-size:15.5px;font-weight:800;transition:transform .15s var(--ease)}
+.btn-wide:active{transform:scale(.985)}
+.btn-wide.primary-feed{background:var(--feed);color:var(--on-feed)}
+.btn-wide.ghost{margin-top:10px;background:var(--surface);border:1px solid var(--line-strong);color:var(--ink)}
+.es-note{display:block;font-size:11px;color:var(--ink-3);line-height:1.55;margin-top:12px}
+
+/* ---------- 奶粉详情页 ---------- */
+.page-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px}
+.back-chip{display:inline-flex;align-items:center;gap:3px;height:38px;padding:0 12px 0 9px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:13px;font-weight:700;color:var(--ink-2);box-shadow:var(--shadow-1)}
+.back-chip .ic{width:15px;height:15px;transform:rotate(180deg);color:var(--ink-3)}
+.text-chip{display:inline-flex;align-items:center;gap:5px;height:38px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:700;color:var(--primary);background:var(--primary-soft)}
+.text-chip .ic{width:15px;height:15px;stroke-width:2}
+
+.warn-banner{display:flex;align-items:flex-start;gap:7px;margin-top:10px;background:var(--danger-soft);color:var(--danger);border-radius:14px;padding:9px 12px;font-size:12.5px;font-weight:700;line-height:1.5}
+.warn-banner .ic{width:15px;height:15px;margin-top:1px;stroke-width:2.2}
+
+.hero-card{margin-top:12px;border-radius:24px;padding:17px 18px 16px;background:linear-gradient(150deg, color-mix(in srgb, var(--feed-soft) 84%, var(--surface)) 0%, var(--surface) 68%);border:1px solid color-mix(in srgb, var(--feed) 16%, var(--line));box-shadow:var(--shadow-1)}
+.hero-card.diaper{background:linear-gradient(150deg, color-mix(in srgb, var(--diaper-soft) 84%, var(--surface)) 0%, var(--surface) 68%);border-color:color-mix(in srgb, var(--diaper) 16%, var(--line))}
+.hero-cap{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:var(--ink-2)}
+.hero-cap .ic{width:17px;height:17px;color:var(--feed)}
+.hero-card.diaper .hero-cap .ic{color:var(--diaper)}
+.hero-big{margin-top:7px;display:flex;align-items:baseline;gap:6px;font-size:44px;font-weight:800;line-height:1.05;letter-spacing:-.01em;color:var(--feed);font-variant-numeric:tabular-nums}
+.hero-big small{font-size:17px;font-weight:700;letter-spacing:0}
+.hero-big.danger{color:var(--danger)}
+.hero-big.diaper{color:var(--diaper)}
+.hero-sub{margin-top:8px;font-size:12px;color:var(--ink-3);line-height:1.55;font-weight:600}
+
+.prod-card{margin-top:12px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:12px 13px;box-shadow:var(--shadow-1)}
+.prod-main{display:flex;align-items:center;gap:10px}
+.st-ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;flex:none}
+.st-ic .ic{width:19px;height:19px}
+.st-ic.milk{background:var(--feed-soft);color:var(--feed)}
+.st-ic.diaper{background:var(--diaper-soft);color:var(--diaper)}
+.prod-id{flex:1;min-width:0}
+.prod-name{display:block;font-size:14.5px;font-weight:800;color:var(--ink);line-height:1.35}
+.prod-sub{display:block;font-size:11.5px;color:var(--ink-3);font-weight:600;margin-top:2px;line-height:1.45}
+.prod-chip{flex:none;font-size:11.5px;font-weight:700;color:var(--ink-2);background:var(--surface-2);border-radius:999px;padding:5px 10px;white-space:nowrap}
+
+.can-card{margin-top:12px;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:14px 15px 12px;box-shadow:var(--shadow-1)}
+.can-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12.5px;color:var(--ink-3);font-weight:600;letter-spacing:.02em}
+.can-top b{font-size:18px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.can-top b small{font-size:11.5px;font-weight:600;color:var(--ink-3);margin-left:1px}
+.can-rows{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.can-row{display:flex;gap:7px;align-items:flex-start;font-size:11.5px;color:var(--ink-3);line-height:1.5;font-weight:600}
+.can-row .ic{width:13px;height:13px;margin-top:2px;flex:none}
+.can-row.warn{color:var(--danger);font-weight:700}
+.dot{width:7px;height:7px;border-radius:50%;margin-top:5px;flex:none;background:var(--growth)}
+.dot.warn{background:var(--danger)}
+
+.trio-card{margin-top:12px;display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:12px 2px;box-shadow:var(--shadow-1)}
+.trio-card > div{padding:0 6px;min-width:0}
+.trio-card > div + div{border-left:1px solid var(--line)}
+.trio-card small{display:block;font-size:10.5px;color:var(--ink-3);letter-spacing:.02em;text-align:center;white-space:nowrap;font-weight:600}
+.trio-card b{display:block;text-align:center;margin-top:3px;font-size:17px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.3;white-space:nowrap}
+.trio-card b i{font-size:10.5px;font-weight:600;color:var(--ink-3);margin-left:1px}
+.trio-card em{display:block;text-align:center;font-size:10.5px;color:var(--ink-3);font-weight:600;margin-top:2px;white-space:nowrap}
+
+.act-grid{display:grid;grid-template-columns:1.22fr 1fr;gap:10px;margin-top:14px}
+.btn-act{height:54px;border-radius:18px;font-size:16px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:6px;transition:transform .15s var(--ease)}
+.btn-act:active{transform:scale(.98)}
+.btn-act.primary-feed{background:var(--feed);color:var(--on-feed);box-shadow:0 12px 22px -14px var(--feed)}
+.btn-act.ghost-feed{background:var(--surface);border:1px solid var(--line-strong);color:var(--ink)}
+.btn-act.primary-diaper{background:var(--diaper);color:var(--on-diaper);box-shadow:0 12px 22px -14px var(--diaper)}
+.btn-act.ghost-diaper{background:var(--surface);border:1px solid var(--line-strong);color:var(--ink)}
+.btn-act .ic{width:17px;height:17px;stroke-width:2.2}
+.mini-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.mini-act{height:46px;border-radius:14px;background:var(--surface);border:1px solid var(--line);font-size:13px;font-weight:700;color:var(--ink-2);display:flex;align-items:center;justify-content:center;gap:6px;width:100%}
+.mini-act .ic{width:15px;height:15px}
+.mini-act.full{margin-top:10px}
+
+.consume-card{width:100%;text-align:left;margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:12px 14px;box-shadow:var(--shadow-1)}
+.consume-card strong{display:block;font-size:13.5px;font-weight:700;color:var(--ink);line-height:1.4}
+.consume-card small{display:block;font-size:11.5px;color:var(--ink-3);font-weight:600;margin-top:2px;line-height:1.45}
+.link-chip{flex:none;font-size:12px;font-weight:700;color:var(--feed);background:var(--feed-soft);border-radius:999px;padding:6px 10px;white-space:nowrap}
+
+.toggle-card{display:flex;align-items:center;gap:11px;margin-top:12px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:12px 13px;box-shadow:var(--shadow-1)}
+.toggle-ic{width:34px;height:34px;border-radius:12px;background:var(--feed-soft);color:var(--feed);display:grid;place-items:center;flex:none}
+.toggle-ic .ic{width:18px;height:18px}
+.toggle-txt{flex:1;min-width:0}
+.toggle-txt strong{display:block;font-size:14px;font-weight:700;color:var(--ink);line-height:1.35}
+.toggle-txt small{display:block;font-size:11.5px;color:var(--ink-3);line-height:1.5;margin-top:2px}
+.toggle{position:relative;width:50px;height:30px;border-radius:999px;background:var(--line-strong);transition:background .2s var(--ease);flex:none}
+.toggle::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--surface);box-shadow:var(--shadow-1);transition:transform .2s var(--ease)}
+.toggle.on{background:var(--feed)}
+.toggle.on::after{transform:translateX(20px)}
+.foot-note{font-size:11px;color:var(--ink-3);line-height:1.6;text-align:center;margin:14px 4px 0}
+
+/* ---------- 底部弹层 ---------- */
+.sheet-root{position:absolute;inset:0;z-index:60;display:flex;flex-direction:column;justify-content:flex-end}
+.backdrop{position:absolute;inset:0;background:rgba(20,14,8,.48);animation:fadeIn .2s var(--ease)}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.sheet{position:relative;background:var(--surface);border-radius:26px 26px 0 0;padding:10px 20px calc(22px + env(safe-area-inset-bottom));max-height:90%;overflow-y:auto;scrollbar-width:none;box-shadow:0 -14px 44px -16px rgba(0,0,0,.4);animation:sheetUp .3s var(--ease)}
+.sheet::-webkit-scrollbar{display:none}
+@keyframes sheetUp{from{transform:translateY(26px);opacity:.5}to{transform:none;opacity:1}}
+.sheet::before{content:"";display:block;width:38px;height:4px;border-radius:99px;background:var(--line-strong);margin:0 auto 12px}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.sheet-head h3{font-size:19px;font-weight:800;letter-spacing:.01em;min-width:0}
+.sheet-sub{font-size:12.5px;color:var(--ink-3);line-height:1.65;margin:-2px 0 10px}
+.sheet-hint{font-size:11.5px;color:var(--ink-3);line-height:1.6;margin:6px 2px 0}
+.sec-cap{font-size:11.5px;font-weight:700;color:var(--ink-3);letter-spacing:.06em;margin:16px 2px 2px}
+.sheet-prod{display:flex;align-items:center;gap:10px;background:var(--surface-2);border-radius:16px;padding:10px 12px;margin-bottom:10px}
+.sheet-prod strong{display:block;font-size:14px;font-weight:700;color:var(--ink);line-height:1.4}
+.sheet-prod small{display:block;font-size:11.5px;color:var(--ink-3);font-weight:600;margin-top:1px}
+.sheet-block{background:var(--surface-2);border-radius:16px;padding:12px 13px;margin-top:10px}
+.block-cap{font-size:11.5px;font-weight:700;color:var(--ink-3);letter-spacing:.05em;margin-bottom:2px}
+.stepper{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 0 4px}
+.step-btn{width:48px;height:48px;border-radius:15px;background:var(--surface);border:1px solid var(--line);font-size:22px;font-weight:700;display:grid;place-items:center;color:var(--ink);box-shadow:var(--shadow-1)}
+.step-btn:active{transform:scale(.95)}
+.step-val{display:flex;align-items:baseline;gap:3px;font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--ink)}
+.step-val small{font-size:13px;font-weight:600;color:var(--ink-3)}
+.pill-row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 2px}
+.pill-row.center{justify-content:center}
+.pill{height:36px;padding:0 13px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-size:13px;font-weight:600;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.pill.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.frow{display:flex;align-items:center;gap:8px;min-height:52px;border-bottom:1px solid var(--line)}
+.frow:focus-within{border-bottom-color:var(--feed)}
+.flabel{width:76px;flex:none;font-size:13px;color:var(--ink-2);font-weight:600}
+.fpre{font-size:12px;color:var(--ink-3);font-weight:600;flex:none}
+.finput{flex:1;min-width:0;border:0;background:transparent;text-align:right;font-size:17px;font-weight:700;color:var(--ink);padding:8px 0;outline:none}
+.finput::placeholder{color:var(--ink-3);opacity:.7;font-weight:500}
+.funit{flex:none;font-size:12px;color:var(--ink-3);font-weight:600;white-space:nowrap;padding-left:2px}
+.rule-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-2);font-weight:600;line-height:1.6;padding:10px 0 2px}
+.numin{width:54px;height:36px;text-align:center;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);font-size:15px;font-weight:700;color:var(--ink);outline:none}
+.numin:focus{border-color:var(--feed)}
+.sum-row{display:flex;align-items:center;justify-content:space-between;padding-top:10px;margin-top:2px;border-top:1px dashed var(--line-strong);font-size:13px;color:var(--ink-2);font-weight:600}
+.sum-row b{font-size:20px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
+.sheet-btn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:54px;border-radius:18px;font-size:16px;font-weight:800;margin-top:16px;transition:transform .15s var(--ease)}
+.sheet-btn:active{transform:scale(.985)}
+.sheet-btn.primary-feed{background:var(--feed);color:var(--on-feed)}
+.sheet-btn.primary-diaper{background:var(--diaper);color:var(--on-diaper)}
+.sheet-btn.primary-plain{background:var(--primary);color:var(--on-primary)}
+.sheet-btn.ghost{background:var(--surface-2);color:var(--ink);margin-top:10px}
+
+.info-list{background:var(--surface-2);border-radius:16px;padding:4px 13px;margin-top:10px}
+.info-list > div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px;line-height:1.45}
+.info-list > div:last-child{border-bottom:0}
+.info-list span{color:var(--ink-3);flex:none;font-weight:600}
+.info-list b{color:var(--ink);font-weight:700;text-align:right}
+.info-list b.hot{color:var(--danger)}
+
+.radio-list{display:flex;flex-direction:column;background:var(--surface-2);border-radius:16px;padding:2px 12px;margin-top:8px}
+.radio-row{display:flex;align-items:center;gap:10px;width:100%;min-height:58px;padding:8px 2px;border-bottom:1px solid var(--line);text-align:left}
+.radio-row:last-child{border-bottom:0}
+.radio-row .dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--line-strong);display:grid;place-items:center;flex:none;color:transparent;background:var(--surface);margin-top:0}
+.radio-row .dot .ic{width:13px;height:13px;stroke-width:3}
+.radio-row.on .dot{background:var(--feed);border-color:var(--feed);color:var(--on-feed)}
+.radio-row .r-main{flex:1;min-width:0}
+.radio-row .r-main strong{display:block;font-size:14.5px;font-weight:700;color:var(--ink);line-height:1.4}
+.radio-row .r-main small{display:block;font-size:11.5px;color:var(--ink-3);font-weight:600;margin-top:1px}
+.r-tag{flex:none;font-size:10.5px;font-weight:700;color:var(--ink-3);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:3px 8px}
+
+.summary-strip{display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface-2);border-radius:16px;padding:12px 2px;margin:2px 0 4px}
+.summary-strip > div{text-align:center;padding:0 4px}
+.summary-strip > div + div{border-left:1px solid var(--line)}
+.summary-strip small{display:block;font-size:10.5px;color:var(--ink-3);font-weight:600;letter-spacing:.03em}
+.summary-strip b{display:block;font-size:20px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.3;margin-top:2px}
+.summary-strip b i{font-size:10.5px;font-weight:600;color:var(--ink-3);margin-left:1px}
+.lg-day{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:14px 2px 0;padding-bottom:6px;border-bottom:2px solid var(--line-strong);font-size:12px;font-weight:800;color:var(--ink-2)}
+.lg-day small{font-size:11px;color:var(--ink-3);font-weight:600}
+.lg-row{display:flex;align-items:flex-start;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line)}
+.lg-time{width:42px;flex:none;font-size:12.5px;font-weight:700;color:var(--ink-2);font-variant-numeric:tabular-nums;padding-top:1px}
+.lg-main{flex:1;min-width:0}
+.lg-line{font-size:13.5px;font-weight:700;color:var(--ink);line-height:1.45;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.lg-arrow{display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;color:var(--feed);background:var(--feed-soft);border-radius:7px;padding:1px 7px}
+.lg-sub{font-size:11.5px;color:var(--ink-3);font-weight:600;margin-top:2px;line-height:1.45}
+.empty-note{border:1px dashed var(--line-strong);border-radius:16px;padding:18px 14px;text-align:center;color:var(--ink-3);font-size:12.5px;line-height:1.65;margin-top:12px}
+.empty-note b{color:var(--ink);font-weight:700}
+
+/* ---------- Toast ---------- */
+.toast{position:absolute;left:16px;right:16px;bottom:84px;z-index:80;display:flex;align-items:center;justify-content:center;padding:13px 16px;border-radius:16px;background:var(--toast-bg);color:var(--toast-fg);box-shadow:var(--shadow-2);font-size:14px;font-weight:600;line-height:1.45;opacity:0;transform:translateY(12px);pointer-events:none;transition:all .24s var(--ease);text-align:center}
+.toast.show{opacity:1;transform:none}
+
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.01ms !important;transition-duration:.01ms !important}
+}
+</style>
+</head>
+<body>
+
+<!-- 图标雪碧图 -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-bottle" viewBox="0 0 24 24"><path d="M10.2 2.8h3.6v2.8h-3.6z"/><rect x="7" y="5.6" width="10" height="15.6" rx="3.2"/><path d="M7 10h10M7 13.8h10"/></symbol>
+  <symbol id="i-diaper" viewBox="0 0 24 24"><path d="M5 6.5h14v3.6c0 4.4-3.1 7.9-7 7.9s-7-3.5-7-7.9z"/><path d="M9.4 14.2c1.8 1.3 3.4 1.3 5.2 0"/></symbol>
+  <symbol id="i-chest" viewBox="0 0 24 24"><rect x="3.5" y="7" width="17" height="12.5" rx="3"/><path d="M3.5 11h17M12 7v4.5"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 6.8"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><rect x="5" y="3.8" width="14" height="16.4" rx="3"/><path d="M8.8 9l1.6 1.6L13 8M8.8 14.6h6.4"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h3.6l2-5.6 4 11.2 2.2-5.6H21"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19.5h16"/><path d="M7 16V11M12 16V6.5M17 16v-7"/></symbol>
+  <symbol id="i-tune" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 7h11l-3-3M17 17H6l3 3"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l8.6 14.6H3.4z"/><path d="M12 10v4.2M12 16.6h.01"/></symbol>
+</svg>
+
+<!-- 桌面工具条 -->
+<div class="bar">
+  <div class="bar-title"><span>喂养本 · 宝宝资产库 UI 原型</span><em>§3.9 · 2026-12-26</em></div>
+  <div class="bar-hint">点卡片进详情 · 试试 新开一罐 / 囤货入库 / 转奶 / 库存校准 / 商品设置 / 查看明细 · 右上可切 预警态 / 空状态 / 深色</div>
+  <div class="bar-actions">
+    <button class="bar-btn" id="btnWarn" type="button">预警态</button>
+    <button class="bar-btn" id="btnEmpty" type="button">空状态</button>
+    <button class="bar-btn" id="btnTheme" type="button">深色模式</button>
+  </div>
+</div>
+
+<div class="device">
+  <div class="app" id="app">
+
+    <!-- ================= 统计页（资产库） ================= -->
+    <div class="screen on" id="screenStats">
+      <header class="topbar">
+        <div class="top-left">
+          <div class="eyebrow">资产库 · 统计</div>
+          <h1>统计</h1>
+        </div>
+        <div class="top-actions">
+          <button class="who" type="button" data-act="proto"><span class="who-dot">爸</span><span>爸爸</span><span class="caret">▾</span></button>
+          <button class="icon-btn" type="button" aria-label="设置" data-act="proto"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg></button>
+        </div>
+      </header>
+      <main class="pages" id="statsPages"></main>
+      <nav class="tabbar" aria-label="主导航">
+        <button type="button" data-act="proto-tab" data-name="记录"><svg class="ic" aria-hidden="true"><use href="#i-bottle"/></svg>记录</button>
+        <button type="button" data-act="proto-tab" data-name="清单"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg>清单</button>
+        <button type="button" data-act="proto-tab" data-name="健康"><svg class="ic" aria-hidden="true"><use href="#i-pulse"/></svg>健康</button>
+        <button type="button" class="on" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>统计</button>
+      </nav>
+    </div>
+
+    <!-- ================= 奶粉详情页 ================= -->
+    <div class="screen" id="screenMilk">
+      <header class="topbar">
+        <div class="top-left">
+          <div class="eyebrow">宝宝资产库</div>
+          <h1>奶粉</h1>
+        </div>
+        <div class="top-actions">
+          <button class="who" type="button" data-act="proto"><span class="who-dot">爸</span><span>爸爸</span><span class="caret">▾</span></button>
+          <button class="icon-btn" type="button" aria-label="设置" data-act="proto"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg></button>
+        </div>
+      </header>
+      <main class="pages" id="milkPages"></main>
+      <nav class="tabbar" aria-label="主导航">
+        <button type="button" data-act="proto-tab" data-name="记录"><svg class="ic" aria-hidden="true"><use href="#i-bottle"/></svg>记录</button>
+        <button type="button" data-act="proto-tab" data-name="清单"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg>清单</button>
+        <button type="button" data-act="proto-tab" data-name="健康"><svg class="ic" aria-hidden="true"><use href="#i-pulse"/></svg>健康</button>
+        <button type="button" class="on" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>统计</button>
+      </nav>
+    </div>
+
+    <!-- 底部弹层 -->
+    <div class="sheet-root" id="sheetRoot" hidden>
+      <div class="backdrop" data-act="close-sheet"></div>
+      <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"><span id="toastMsg"></span></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ============================================================
+   宝宝资产库 · 交互原型脚本（纯前端内存状态，刷新恢复）
+   ============================================================ */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const ICON = (n, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const esc = (s = '') => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ---------------- 时间小工具 ---------------- */
+const TODAY = '2026-12-26';
+const pad2 = (n) => String(n).padStart(2, '0');
+const parseYMD = (s) => { const p = String(s).split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); };
+const diffDays = (from, to) => Math.round((parseYMD(to) - parseYMD(from)) / 86400000);
+const mdText = (s) => { const d = parseYMD(s); return `${d.getMonth() + 1}月${d.getDate()}日`; };
+const dayText = (s) => (s === TODAY ? '今天' : s === '2026-12-25' ? '昨天' : '');
+const fmtYuan = (v) => {
+  if (v == null || isNaN(v)) return '—';
+  const r = Math.round(v * 100) / 100;
+  return r.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+};
+
+/* ---------------- 演示数据 ---------------- */
+const LOGS = [
+  { d: '2026-12-26', t: '03:10', ml: 120, by: '妈妈' },
+  { d: '2026-12-26', t: '06:40', ml: 150, by: '爸爸' },
+  { d: '2026-12-26', t: '09:20', ml: 150, by: '妈妈' },
+  { d: '2026-12-26', t: '12:50', ml: 120, by: '奶奶' },
+  { d: '2026-12-25', t: '23:40', ml: 150, by: '爸爸' },
+  { d: '2026-12-25', t: '20:10', ml: 120, by: '妈妈' },
+  { d: '2026-12-25', t: '16:30', ml: 150, by: '妈妈' },
+  { d: '2026-12-25', t: '12:15', ml: 120, by: '奶奶' },
+  { d: '2026-12-25', t: '08:00', ml: 150, by: '爸爸' },
+  { d: '2026-12-24', t: '23:20', ml: 120, by: '妈妈' },
+  { d: '2026-12-24', t: '19:40', ml: 150, by: '爸爸' },
+  { d: '2026-12-24', t: '15:10', ml: 120, by: '妈妈' },
+  { d: '2026-12-24', t: '10:30', ml: 120, by: '妈妈' },
+  { d: '2026-12-23', t: '22:50', ml: 120, by: '爸爸' },
+  { d: '2026-12-23', t: '18:15', ml: 150, by: '妈妈' },
+  { d: '2026-12-23', t: '13:00', ml: 120, by: '奶奶' },
+  { d: '2026-12-22', t: '21:30', ml: 120, by: '妈妈' },
+  { d: '2026-12-22', t: '17:05', ml: 150, by: '爸爸' },
+  { d: '2026-12-22', t: '12:40', ml: 120, by: '妈妈' },
+];
+
+const DEFAULT_MILK = {
+  name: '云朵牧场 有机 1 段',
+  canGrams: 800, price: 298,
+  scoopMl: 30, scoopGrams: 4.5,
+  openDays: 28, lowCanThreshold: 1, lowDaysThreshold: 3,
+  kept: 2, current: 422, openedAt: '2026-12-22',
+  auto: true, avgDailyGrams: 106, totalSpent: 737,
+  logs: LOGS.map((l) => ({ ...l })),
+};
+const DEFAULT_DIAPER = {
+  pieces: 232, avgDaily: 8, used7: 56, price: 1.2, lowDaysThreshold: 3,
+};
+
+const PRODUCTS = [
+  { id: 'p1', name: '云朵牧场 有机 1 段', canGrams: 800, price: 298 },
+  { id: 'p2', name: '云朵牧场 有机 2 段', canGrams: 800, price: 348 },
+];
+
+const state = {
+  mode: 'normal', // normal | low
+  milkOn: true,
+  diaperOn: true,
+  milk: JSON.parse(JSON.stringify(DEFAULT_MILK)),
+  diaper: JSON.parse(JSON.stringify(DEFAULT_DIAPER)),
+  screen: 'stats',
+};
+const ui = { intake: null, settings: null, switchSel: null, logs: null, dpIntake: null, dpSettings: null };
+
+/* ---------------- 计算 ---------------- */
+function milkCalc() {
+  const m = state.milk;
+  const canGrams = Math.max(1, Number(m.canGrams) || 1);
+  const current = Math.max(0, Math.min(canGrams, Number(m.current) || 0));
+  const kept = Math.max(0, Math.round(Number(m.kept) || 0));
+  const totalGrams = current + kept * canGrams;
+  const avg = Number(m.avgDailyGrams) || 0;
+  const days = avg > 0 ? Math.floor(totalGrams / avg) : null;
+  const cansRaw = totalGrams / canGrams;
+  const cansText = (Math.round(cansRaw * 10) / 10).toFixed(1).replace(/\.0$/, '');
+  const openedDays = Math.max(0, diffDays(m.openedAt, TODAY));
+  const shelfLeft = m.openDays - openedDays;
+  const pct = Math.round((current / canGrams) * 100);
+  const scoopMl = Math.max(1, Number(m.scoopMl) || 30);
+  const scoopGrams = Number(m.scoopGrams) || 0;
+  const feeds = m.logs.length;
+  const scoops = m.logs.reduce((s, l) => s + Math.ceil(l.ml / scoopMl), 0);
+  const grams = Math.round(scoops * scoopGrams * 10) / 10;
+  const hasPrice = m.price !== null && m.price !== undefined && m.price !== '';
+  const perScoop = hasPrice ? (Number(m.price) / canGrams) * scoopGrams : null;
+  const canSpent = hasPrice ? (grams / canGrams) * Number(m.price) : null;
+  const lowCan = kept <= m.lowCanThreshold;
+  const nearExpiry = shelfLeft <= 3;
+  const expired = shelfLeft < 0;
+  const lowDays = days !== null && days <= m.lowDaysThreshold;
+  return { totalGrams, days, cansText, openedDays, shelfLeft, pct, feeds, scoops, grams, hasPrice, perScoop, canSpent, lowCan, nearExpiry, expired, lowDays, warn: lowCan || nearExpiry || lowDays, canGrams, current, kept, scoopMl, scoopGrams };
+}
+function diaperCalc() {
+  const d = state.diaper;
+  const pieces = Math.max(0, Math.round(Number(d.pieces) || 0));
+  const avg = Number(d.avgDaily) || 0;
+  const days = avg > 0 ? Math.floor(pieces / avg) : null;
+  const pct = pieces + d.used7 > 0 ? Math.round((pieces / (pieces + d.used7)) * 100) : 0;
+  const hasPrice = d.price !== null && d.price !== undefined && d.price !== '';
+  return { pieces, days, pct, hasPrice, lowDays: days !== null && days <= d.lowDaysThreshold };
+}
+
+/* ---------------- Toast ---------------- */
+let toastTimer = null;
+function toast(msg) {
+  const el = $('#toast');
+  $('#toastMsg').textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+/* ---------------- 弹层 ---------------- */
+const sheetRoot = $('#sheetRoot');
+function showSheet(html) {
+  $('#sheet').innerHTML = html;
+  sheetRoot.hidden = false;
+}
+function refreshSheet(html) { $('#sheet').innerHTML = html; }
+function closeSheet() {
+  sheetRoot.hidden = true;
+  $('#sheet').innerHTML = '';
+  ui.intake = null; ui.dpIntake = null; ui.settings = null; ui.dpSettings = null;
+}
+
+/* ---------------- 页面切换 ---------------- */
+function showScreen(name) {
+  state.screen = name;
+  $('#screenStats').classList.toggle('on', name === 'stats');
+  $('#screenMilk').classList.toggle('on', name === 'milk');
+  if (name === 'stats') renderStats(); else renderMilkPage();
+  const pages = name === 'stats' ? $('#statsPages') : $('#milkPages');
+  if (pages) pages.scrollTop = 0;
+}
+
+/* ---------------- 统计页 ---------------- */
+function assetCardMilk(m, c) {
+  const pills = [];
+  if (c.lowCan) pills.push(`<span class="warn-pill">${ICON('alert')}只剩 ${c.kept} 罐</span>`);
+  if (c.nearExpiry) pills.push(`<span class="warn-pill">${ICON('alert')}开罐${c.expired ? '超期' : '临期'}</span>`);
+  if (c.lowDays) pills.push(`<span class="warn-pill">${ICON('alert')}可用不足 ${state.milk.lowDaysThreshold} 天</span>`);
+  return `
+  <button type="button" class="asset-card ${c.warn ? 'warn' : ''}" data-act="open-milk">
+    <div class="asset-top">
+      <span class="asset-ic milk">${ICON('bottle')}</span>
+      <span class="asset-info">
+        <span class="asset-name">奶粉</span>
+        <span class="asset-prod">${esc(m.name)}</span>
+        <span class="asset-qty">余 ${c.cansText} 罐 · ${c.current} g</span>
+      </span>
+      <span class="asset-days">
+        <span class="days-cap">预计可用</span>
+        <span class="days-num">约 ${c.days === null ? '—' : c.days} <small>天</small></span>
+      </span>
+    </div>
+    ${pills.length ? `<div class="warn-pills">${pills.join('')}</div>` : ''}
+    <div class="asset-bar"><i style="width:${c.pct}%"></i></div>
+    <div class="asset-foot">
+      <span>本罐已耗 ${c.scoops} 勺（${fmtYuan(c.grams)} g）</span>
+      <span class="chev">${ICON('chev')}</span>
+    </div>
+  </button>`;
+}
+
+function assetCardDiaper(d, c) {
+  return `
+  <button type="button" class="asset-card diaper ${c.lowDays ? 'warn' : ''}" data-act="open-diaper">
+    <div class="asset-top">
+      <span class="asset-ic diaper">${ICON('diaper')}</span>
+      <span class="asset-info">
+        <span class="asset-name">纸尿裤</span>
+        <span class="asset-prod">单一总库存 · 排泄自动扣 1 片</span>
+        <span class="asset-qty">余 ${d.pieces} 片</span>
+      </span>
+      <span class="asset-days">
+        <span class="days-cap">预计可用</span>
+        <span class="days-num">约 ${c.days === null ? '—' : c.days} <small>天</small></span>
+      </span>
+    </div>
+    <div class="asset-bar"><i style="width:${c.pct}%"></i></div>
+    <div class="asset-foot">
+      <span>近 7 天已用 ${d.used7} 片 · 日均 ${d.avgDaily} 片</span>
+      <span class="chev">${ICON('chev')}</span>
+    </div>
+  </button>`;
+}
+
+function renderStats() {
+  const box = $('#statsPages');
+  if (!state.milkOn && !state.diaperOn) {
+    box.innerHTML = `
+      <div class="empty-state">
+        <span class="es-ic">${ICON('chest')}</span>
+        <h2>还没有在管的资产</h2>
+        <p>把正在喝的奶粉、在用的纸尿裤记进来，就能看到余量、还能用几天，以及消耗花费。</p>
+        <button type="button" class="btn-wide primary-feed" data-act="add-milk-demo">＋ 添加奶粉</button>
+        <button type="button" class="btn-wide ghost" data-act="add-diaper-demo">＋ 添加纸尿裤</button>
+        <small class="es-note">首次添加时填写商品名 / 规格 / 单价（可空）/ 冲调规则</small>
+      </div>
+      <div class="stats-soon">
+        <span class="ss-ic">${ICON('chart')}</span>
+        <span class="ss-txt"><strong>更多统计</strong><p>喝奶 / 睡眠 / 排泄趋势等内容后续再讨论</p></span>
+        <span class="ss-tag">后续</span>
+      </div>`;
+    return;
+  }
+  const c = milkCalc();
+  const dc = diaperCalc();
+  const count = (state.milkOn ? 1 : 0) + (state.diaperOn ? 1 : 0);
+  let cards = '';
+  if (state.milkOn) cards += assetCardMilk(state.milk, c);
+  if (state.diaperOn) cards += assetCardDiaper(state.diaper, dc);
+
+  let rem = '';
+  if (state.milkOn && c.warn) {
+    const why = [];
+    if (c.lowCan) why.push(`只剩 ${c.kept} 罐`);
+    if (c.nearExpiry) why.push(c.expired ? '开罐已超期' : `开罐临期（剩 ${c.shelfLeft} 天）`);
+    if (c.lowDays) why.push(`预计可用不足 ${state.milk.lowDaysThreshold} 天`);
+    rem = `
+      <div class="demo-cap">首页站内提醒条（预警时出现，复用 M2 提醒条）</div>
+      <div class="rem-card warn">
+        <div class="rem-main">
+          <span class="rem-ic">${ICON('bottle')}</span>
+          <span class="rem-body">
+            <span class="rem-t">资产 · 奶粉${c.lowCan ? `只剩 ${c.kept} 罐` : '库存偏低'}</span>
+            <span class="rem-d">${why.join(' · ')} · 预计可用约 ${c.days === null ? '—' : c.days} 天</span>
+          </span>
+        </div>
+        <button type="button" class="rem-act" data-act="open-intake">去补货</button>
+      </div>`;
+  }
+
+  box.innerHTML = `
+    ${rem}
+    <section class="lib" aria-label="宝宝资产库">
+      <div class="lib-head">
+        <span class="lib-mark">${ICON('chest')}</span>
+        <div class="lib-titles">
+          <h2>宝宝资产库</h2>
+          <p>奶粉与纸尿裤实时储备 · 消耗联动</p>
+        </div>
+        <span class="lib-count">${count} 项在管</span>
+      </div>
+      <div class="lib-list">${cards}</div>
+    </section>
+    <div class="stats-soon">
+      <span class="ss-ic">${ICON('chart')}</span>
+      <span class="ss-txt"><strong>更多统计</strong><p>喝奶 / 睡眠 / 排泄趋势等内容后续再讨论</p></span>
+      <span class="ss-tag">后续</span>
+    </div>
+    <p class="proto-foot">点卡片看详情 · 奶粉按近 7 天日均估算；纸尿裤按总余片 ÷ 日均片数估算</p>`;
+}
+
+/* ---------------- 奶粉详情页 ---------------- */
+function renderMilkPage() {
+  const box = $('#milkPages');
+  if (!state.milkOn) {
+    box.innerHTML = `
+      <div class="empty-state">
+        <span class="es-ic">${ICON('chest')}</span>
+        <h2>还没有奶粉在管</h2>
+        <p>添加正在喝的奶粉，就能按配方奶瓶喂自动按勺扣减余量、看还能喝几天。</p>
+        <button type="button" class="btn-wide primary-feed" data-act="add-milk-demo">＋ 添加奶粉</button>
+      </div>`;
+    return;
+  }
+  const m = state.milk;
+  const c = milkCalc();
+  const shelfText = c.expired ? `已超 ${-c.shelfLeft} 天` : `建议剩余 ${c.shelfLeft} 天内喝完`;
+  const warnText = [];
+  if (c.lowCan) warnText.push(`未开封只剩 ${c.kept} 罐`);
+  if (c.nearExpiry) warnText.push(c.expired ? `开罐已 ${c.openedDays} 天、超过建议 ${m.openDays} 天` : `开罐已 ${c.openedDays} 天（${shelfText}）`);
+  if (c.lowDays) warnText.push(`预计可用只剩 ${c.days} 天`);
+  const expPrefix = m.price ? `按 ¥${fmtYuan(m.price)}/罐 折算` : '填单价后显示金额';
+
+  box.innerHTML = `
+    <div class="page-nav">
+      <button type="button" class="back-chip" data-act="back-stats">${ICON('chev')} 资产库</button>
+      <button type="button" class="text-chip" data-act="open-settings">${ICON('tune')} 商品设置</button>
+    </div>
+
+    ${c.warn ? `<div class="warn-banner">${ICON('alert')}<span>${warnText.join(' · ')}</span></div>` : ''}
+
+    <section class="hero-card">
+      <div class="hero-cap">${ICON('bottle')} 奶粉还够喝几天？</div>
+      <div class="hero-big ${c.warn && c.lowDays ? 'danger' : ''}">约 ${c.days === null ? '—' : c.days} <small>天</small></div>
+      <p class="hero-sub">总储量 ${fmtYuan(c.totalGrams)} g · 按近 7 天日均 ${m.avgDailyGrams} g 估算</p>
+    </section>
+
+    <section class="prod-card">
+      <div class="prod-main">
+        <span class="st-ic milk">${ICON('bottle')}</span>
+        <div class="prod-id">
+          <span class="prod-name">${esc(m.name)}</span>
+          <span class="prod-sub">${m.canGrams} g/罐 · 未开封 ${m.kept} 罐${c.hasPrice ? ` · ¥${fmtYuan(m.price)}/罐` : ' · 未填单价'}</span>
+        </div>
+        <span class="prod-chip">共约 ${c.cansText} 罐</span>
+      </div>
+    </section>
+
+    <section class="can-card">
+      <div class="can-top">
+        <span>当前罐余量</span>
+        <b>${c.current} <small>/ ${m.canGrams} g</small></b>
+      </div>
+      <div class="asset-bar lg"><i style="width:${c.pct}%"></i></div>
+      <div class="can-rows">
+        <div class="can-row ${c.nearExpiry ? 'warn' : ''}">
+          <i class="dot ${c.nearExpiry ? 'warn' : ''}"></i>
+          <span>${mdText(m.openedAt)} 开罐 · 已开 ${c.openedDays} 天（${shelfText}）</span>
+        </div>
+        <div class="can-row">
+          ${ICON('tune')}
+          <span>冲调规则：每 ${m.scoopMl}ml 折算 1 勺（${m.scoopGrams} g） · 剩 ${m.lowCanThreshold} 罐预警</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="trio-card">
+      <div>
+        <small>当前单价</small>
+        <b>${c.hasPrice ? `¥${fmtYuan(m.price)}<i>/罐</i>` : '—'}</b>
+        <em>${c.hasPrice ? `约 ¥${fmtYuan(c.perScoop)}/勺` : '未填单价'}</em>
+      </div>
+      <div>
+        <small>本罐已消耗</small>
+        <b>${c.hasPrice ? `¥${fmtYuan(Math.round(c.canSpent))}` : '—'}</b>
+        <em>${fmtYuan(c.grams)} g · ${c.scoops} 勺</em>
+      </div>
+      <div>
+        <small>累计已消耗</small>
+        <b>${c.hasPrice ? `¥${fmtYuan(m.totalSpent)}` : '—'}</b>
+        <em>按库存流水累加</em>
+      </div>
+    </section>
+
+    <div class="act-grid">
+      <button type="button" class="btn-act primary-feed" data-act="open-new-can">新开一罐</button>
+      <button type="button" class="btn-act ghost-feed" data-act="open-intake">${ICON('plus')} 囤货入库</button>
+    </div>
+    <div class="mini-grid">
+      <button type="button" class="mini-act" data-act="open-switch">${ICON('swap')} 转奶 · 切换商品</button>
+      <button type="button" class="mini-act" data-act="open-calibrate">${ICON('tune')} 库存校准</button>
+    </div>
+
+    <button type="button" class="consume-card" data-act="open-logs">
+      ${c.feeds ? `
+      <span>
+        <strong>本罐累计 ${c.feeds} 顿 · 消耗 ${c.scoops} 勺（${fmtYuan(c.grams)} g）</strong>
+        <small>开罐 ${c.openedDays} 天 · 平均每顿 ${(c.scoops / c.feeds).toFixed(1)} 勺</small>
+      </span>
+      <span class="link-chip">查看明细 ›</span>` : `
+      <span>
+        <strong>本罐刚开始用 · 暂无消耗</strong>
+        <small>配方奶瓶喂记录后，按勺自动扣减并记在这里</small>
+      </span>
+      <span class="link-chip">明细 ›</span>`}
+    </button>
+
+    <div class="toggle-card">
+      <span class="toggle-ic">${ICON('bottle')}</span>
+      <div class="toggle-txt">
+        <strong>自动联动瓶喂记录</strong>
+        <small>${m.auto
+          ? `配方奶瓶喂自动按勺扣减余量；每 ${m.scoopMl}ml 折算 1 勺，按实际冲泡档位向上取整`
+          : '已关闭：余量不会自动扣减，记得定期在「库存校准」里修正'}</small>
+      </div>
+      <button type="button" class="toggle ${m.auto ? 'on' : ''}" data-act="toggle-auto" role="switch" aria-checked="${m.auto}" aria-label="自动联动瓶喂记录"></button>
+    </div>
+
+    <p class="foot-note">${c.hasPrice ? `${expPrefix}；` : ''}预测按近 7 天日均消耗估算（样本不足 3 天显示 —）；开罐临期 / 超期与剩罐预警会在资产卡和首页提醒条提示。</p>`;
+}
+
+/* ---------------- 弹层：囤货入库 ---------------- */
+function intakeHtml() {
+  const m = state.milk;
+  const c = milkCalc();
+  const it = ui.intake;
+  const total = it.price != null && !isNaN(it.price) ? it.price * it.count : null;
+  const afterCans = c.kept + it.count;
+  const afterTotal = c.current + afterCans * m.canGrams;
+  const afterDays = m.avgDailyGrams ? Math.floor(afterTotal / m.avgDailyGrams) : null;
+  return `
+    <div class="sheet-head">
+      <h3>囤货入库</h3>
+      <button type="button" class="icon-btn plain" data-act="close-sheet" aria-label="关闭">${ICON('x')}</button>
+    </div>
+    <div class="sheet-prod">
+      <span class="st-ic milk">${ICON('bottle')}</span>
+      <div><strong>${esc(m.name)}</strong><small>${m.canGrams} g/罐 · 当前未开封 ${c.kept} 罐</small></div>
+    </div>
+    <div class="sheet-block">
+      <div class="block-cap">入库数量</div>
+      <div class="stepper">
+        <button type="button" class="step-btn" data-act="intake-step" data-step="-1" aria-label="减少一罐">−</button>
+        <div class="step-val"><span>${it.count}</span><small>罐</small></div>
+        <button type="button" class="step-btn" data-act="intake-step" data-step="1" aria-label="增加一罐">＋</button>
+      </div>
+      <div class="pill-row center">
+        ${[1, 2, 4, 6].map((n) => `<button type="button" class="pill ${n === it.count ? 'on' : ''}" data-act="intake-quick" data-set="${n}">${n} 罐</button>`).join('')}
+      </div>
+    </div>
+    <div class="sheet-block">
+      <div class="frow" style="border-bottom:0">
+        <span class="flabel">单价</span>
+        <input class="finput" id="intakePrice" type="number" inputmode="decimal" min="0" step="0.01" placeholder="可空" value="${it.price == null ? '' : it.price}" aria-label="每罐单价（元）">
+        <span class="funit">元/罐</span>
+      </div>
+      <div class="sum-row"><span>合计</span><b id="intakeTotal">${total == null ? '—' : '¥' + fmtYuan(total)}</b></div>
+    </div>
+    <div class="info-list">
+      <div><span>入库后未开封</span><b>${afterCans} 罐</b></div>
+      <div><span>入库后预计可用</span><b>约 ${afterDays === null ? '—' : afterDays} 天</b></div>
+    </div>
+    <button type="button" class="sheet-btn primary-feed" data-act="intake-confirm" id="intakeConfirm">入库 ${it.count} 罐${total == null ? '' : ' · ¥' + fmtYuan(total)}</button>`;
+}
+function openIntakeSheet() {
+  ui.intake = { count: 2, price: state.milk.price };
+  showSheet(intakeHtml());
+}
+function refreshIntake() { refreshSheet(intakeHtml()); }
+
+/* ---------------- 弹层：新开一罐 ---------------- */
+function newCanHtml() {
+  const m = state.milk;
+  const c = milkCalc();
+  if (c.kept <= 0) {
+    return `
+      <div class="sheet-head">
+        <h3>新开一罐</h3>
+        <button type="button" class="icon-btn plain" data-act="close-sheet" aria-label="关闭">${ICON('x')}</button>
+      </div>
+      <div class="empty-note"><b>没有未开封的罐了</b><br>先囤货入库，再来开新罐。</div>
+      <button type="button" class="sheet-btn primary-feed" data-act="open-intake">＋ 去囤货入库</button>
+      <button type="button" class="sheet-btn ghost" data-act="close-sheet">先不开</button>`;
+  }
+  const after = c.kept - 1;
+  const afterDays = m.avgDailyGrams ? Math.floor((m.canGrams + after * m.canGrams) / m.avgDailyGrams) : null;
+  return `
+    <div class="sheet-head">
+      <h3>新开一罐</h3>
+      <button type="button" class="icon-btn plain" data-act="close-sheet" aria-label="关闭">${ICON('x')}</button>
+    </div>
+    <p class="sheet-sub">${c.current > 0 ? `当前罐还剩 ${c.current} g，开新罐后旧罐余量记为弃置、不再计入库存。` : '当前罐已空，开一罐新的。'}开罐会记入库存流水，之后配方奶喂奶按新罐扣减。</p>
+    <div class="info-list">
+      <div><span>当前罐</span><b>${c.current} g ${c.current > 0 ? '→ 已空' : '（已空）'}</b></div>
+      <div><span>新开罐</span><b>${esc(m.name)} · ${m.canGrams} g</b></div>
+      <div><span>开罐日期</span><b>今天 · ${mdText(TODAY)}</b></div>
+      <div><span>开罐后库存</span><b>当前罐 ${m.canGrams} g · 未开封 ${after} 罐</b></div>
+      <div><span>预计可用</span><b>约 ${afterDays === null ? '—' : afterDays} 天（${m.avgDailyGrams} g/天）</b></div>
+    </div>
+    <p class="sheet-hint">本罐消耗统计会从 0 开始重新累计。</p>
+    <button type="button" class="sheet-btn primary-feed" data-act="new-can-confirm">确认开罐 · 余量 ${m.canGrams} g</button>
+    <button type="button" class="sheet-btn ghost" data-act="close-sheet">先不开</button>`;
+}
+
+/* ---------------- 弹层：转奶 / 切换商品 ---------------- */
+function switchHtml() {
+  const curName = state.milk.name;
+  const curId = (PRODUCTS.find((p) => p.name === curName) || {}).id || null;
+  const selId = ui.switchSel || curId || 'p2';
+  const sel = PRODUCTS.find((p) => p.id === selId) || PRODUCTS[0];
+  return `
+    <div class="sheet-head">
+      <h3>转奶 · 切换商品</h3>
+      <button type="button" class="icon-btn plain" data-act="close-sheet" aria-label="关闭">${ICON('x')}</button>
+    </div>
+    <p class="sheet-sub">切换后，新的配方奶喂奶按所选商品的冲调规则与单价扣减；当前罐余量沿用，不做新旧奶粉混合比例。</p>
+    <div class="radio-list">
+      ${PRODUCTS.map((p) => `
+        <button type="button" class="radio-row ${p.id === selId ? 'on' : ''}" data-act="switch-pick" data-id="${p.id}">
+          <span class="dot">${ICON('check')}</span>
+          <span class="r-main"><strong>${p.name}</strong><small>${p.canGrams} g/罐 · ¥${p.price}/罐</small></span>
+          ${p.id === curId ? '<span class="r-tag">当前</span>' : ''}
+        </button>`).join('')}
+    </div>
+    ${selId === curId
+      ? '<button type="button" class="sheet-btn ghost" data-act="close-sheet">当前就是这款 · 关闭</button>'
+      : `<button type="button" class="sheet-btn primary-feed" data-act="switch-confirm">切换到「${sel.name}」</button>
+         <button type="button" class="sheet-btn ghost" data-act="close-sheet">先不换</button>`}`;
+}
+
+/* ---------------- 弹层：商品设置 ---------------- */
+function settingsHtml() {
+  const m = state.milk;
+  return `
+    <div class="sheet-head">
+      <h3>商品设置</h3>
+      <button type="button" class="icon-btn plain" data-act="close-sheet" aria-label="关闭">${ICON('x')}</button>
+    </div>
+    <p class="sheet-sub">改规格、单价、冲调规则与预警阈值。单价可留空，留空时界面不显示金额。</p>
+
+    <div class="sec-cap">基本信息</div>
+    <div class="frow">
+      <span class="flabel">商品名</span>
+      <input class="finput" id="setName" type="text" maxlength="40" value="${esc(m.name)}" autocomplete="off">
+    </div>
+    <div class="frow">
+      <span class="flabel">每罐克数</span>
+      <input class="finput" id="setCanGrams" type="number" inputmode="decimal" min="1" step="1" value="${m.canGrams}">
+      <span class="funit">g/罐</span>
+    </div>
+    <div class="frow">
+      <span class="flabel">单价</span>
+      <input class="finput" id="setPrice" type="number" inputmode="decimal" min="0" step="0.01" placeholder="可空" value="${m.price == null ? '' : m.price}">
+      <span class="funit">元/罐</span>
+    </div>
+
+    <div class="sec-cap">冲调规则</div>
+    <div class="rule-row">
+      每 <input class="numin" id="setScoopMl" type="number" inputmode="numeric" min="1" step="1" value="${m.scoopMl}" aria-label="每勺对应毫升"> ml 配方奶 配 1 勺，每勺
+      <input class="numin" id="setScoopGrams" type="number" inputmode="decimal" min="0.1" step="0.1" value="${m.scoopGrams}" aria-label="每勺克数"> g
+    </div>
+    <p class="sheet-hint">默认每 30 ml = 1 勺（4.5 g）；按商品可配。自动扣减按实际冲泡档位向上取整（如 30ml/勺时 130ml → 150ml → 5 勺）。</p>
+
+    <div class="sec-cap">预警</div>
+    <div class="frow">
+      <span class="flabel">开罐建议</span>
+      <input class="finput" id="setOpenDays" type="number" inputmode="numeric" min="1" step="1" value="${m.openDays}">
+      <span class="funit">天内喝完</span>
+    </div>
+    <div class="frow">
+      <span class="flabel">剩罐预警</span>
+      <span class="fpre">未开封 ≤</span>
+      <input class="finput" id="setLowCan" type="number" inputmode="numeric" min="0" step="1" value="${m.lowCanThreshold}">
+      <span class="funit">罐</span>
+    </div>
+    <div class="frow" style="border-bottom:0">
+      <span class="flabel">天数预警</span>
+      <span class="fpre">预计可用 ≤</span>
+      <input class="finput" id="setLowDays" type="number" inputmode="numeric" min="1" step="1" value="${m.lowDaysThreshold}">
+      <span class="funit">天</span>
+    </div>
+    <button type="button" class="sheet-btn primary-feed" data-act="settings-save">保存设置</button>`;
+}
+
+/* ---------------- 弹层：库存校准 ---------------- */
+function calibrateHtml() {
+  const m = state.milk;
+  return `
+    <div class="sheet-head">
+      <h3>库存校准</h3>
+      <button type="button" class="icon-btn plain" data-act="close-sheet" aria-label="关闭">${ICON('x')}</button>
+    </div>
+    <p class="sheet-sub">余量和自动扣减对不上时改这里（比如漏记喂奶、倒掉剩奶）。改动会记入库存流水，不会改历史喂奶记录。</p>
+    <div class="sheet-block">
+      <div class="frow">
+        <span class="flabel">当前罐余量</span>
+        <input class="finput" id="calCurrent" type="number" inputmode="decimal" min="0" step="1" value="${m.current}">
+        <span class="funit">g</span>
+      </div>
+      <div class="frow" style="border-bottom:0">
+        <span class="flabel">未开封</span>
+        <input class="finput" id="calKept" type="number" inputmode="numeric" min="0" step="1" value="${m.kept}">
+        <span class="funit">罐</span>
+      </div>
+    </div>
+    <p class="sheet-hint">当前罐上限为 ${m.canGrams} g / 罐；未开封罐数 ≥ 0。</p>
+    <button type="button" class="sheet-btn primary-feed" data-act="calibrate-save">保存校准</button>`;
+}
+
+/* ---------------- 弹层：消耗明细 ---------------- */
+function logsSheetHtml() {
+  const m = state.milk;
+  const c = milkCalc();
+  const groups = [];
+  m.logs.forEach((l) => {
+    let g = groups.find((x) => x.day === l.d);
+    if (!g) { g = { day: l.d, rows: [] }; groups.push(g); }
+    g.rows.push(l);
+  });
+  const rowsHtml = groups.map((g) => {
+    const gScoops = g.rows.reduce((s, l) => s + Math.ceil(l.ml / c.scoopMl), 0);
+    const label = dayText(g.day) ? `${dayText(g.day)} · ${mdText(g.day)}` : mdText(g.day);
+    return `
+      <div class="lg-day"><span>${label}</span><small>${g.rows.length} 顿 · ${gScoops} 勺</small></div>
+      ${g.rows.map((l) => {
+        const sc = Math.ceil(l.ml / c.scoopMl);
+        const gr = sc * c.scoopGrams;
+        const cost = c.hasPrice ? (gr / c.canGrams) * Number(m.price) : null;
+        return `
+          <div class="lg-row">
+            <span class="lg-time">${l.t}</span>
+            <div class="lg-main">
+              <div class="lg-line">奶粉 ${l.ml} ml <span class="lg-arrow">→ ${sc} 勺</span></div>
+              <div class="lg-sub">${fmtYuan(gr)} g${cost != null ? ` · ¥${fmtYuan(cost)}` : ''} · ${l.by}</div>
+            </div>
+          </div>`;
+      }).join('')}`;
+  }).join('');
+  return `
+    <div class="sheet-head">
+      <h3>本罐消耗明细</h3>
+      <button type="button" class="icon-btn plain" data-act="close-sheet" aria-label="关闭">${ICON('x')}</button>
+    </div>
+    <p class="sheet-sub">${esc(m.name)} · ${mdText(m.openedAt)} 开罐${c.hasPrice ? ` · 按 ¥${fmtYuan(m.price)}/罐 折算` : ''}</p>
+    <div class="summary-strip">
+      <div><small>累计顿数</small><b>${c.feeds} <i>顿</i></b></div>
+      <div><small>折算勺数</small><b>${c.scoops} <i>勺</i></b></div>
+      <div><small>消耗量</small><b>${fmtYuan(c.grams)} <i>g</i></b></div>
+    </div>
+    ${m.logs.length ? rowsHtml : `<div class="empty-note"><b>这一罐刚开始用</b><br>配方奶瓶喂记录后，会按「每 ${m.scoopMl} ml = 1 勺」折算并记在这里。</div>`}
+    <p class="sheet-hint" style="margin-top:12px">按实际冲泡档位向上取整：每 ${m.scoopMl} ml 折算 1 勺（${m.scoopGrams} g），不足 1 勺按 1 勺（130 ml → 5 勺）。漏记或倒掉剩奶可在「库存校准」里修正。</p>`;
+}
+
+/* ---------------- 弹层：纸尿裤 ---------------- */
+function diaperSheetHtml() {
+  const d = state.diaper;
+  const c = diaperCalc();
+  return `
+    <div class="sheet-head">
+      <h3>纸尿裤</h3>
+      <button type="button" class="icon-btn plain" data-act="close-sheet" aria-label="关闭">${ICON('x')}</button>
+    </div>
+    <section class="hero-card diaper" style="margin-top:0">
+      <div class="hero-cap">${ICON('diaper')} 纸尿裤还够用几天？</div>
+      <div class="hero-big ${c.lowDays ? 'danger' : 'diaper'}">约 ${c.days === null ? '—' : c.days} <small>天</small></div>
+      <p class="hero-sub">总余 ${d.pieces} 片 · 按近 7 天日均 ${d.avgDaily} 片估算</p>
+    </section>
+    <section class="can-card">
+      <div class="can-top"><span>当前库存</span><b>${d.pieces} <small>片</small></b></div>
+      <div class="asset-bar diaper lg"><i style="width:${c.pct}%"></i></div>
+      <div class="can-rows">
+        <div class="can-row ${c.lowDays ? 'warn' : ''}">
+          <i class="dot ${c.lowDays ? 'warn' : 'ok'}"></i>
+          <span>每次排泄记录自动扣 1 片；近 7 天已用 ${d.used7} 片 · 日均 ${d.avgDaily} 片</span>
+        </div>
+        <div class="can-row">
+          ${ICON('tune')}
+          <span>${c.hasPrice ? `单价 ¥${fmtYuan(d.price)}/片 · 库存约 ¥${fmtYuan(d.pieces * d.price)}` : '未填单价（隐藏金额）'} · 剩余 ≤ ${d.lowDaysThreshold} 天预警</span>
+        </div>
+      </div>
+    </section>
+    <div class="act-grid" style="grid-template-columns:1.15fr 1fr">
+      <button type="button" class="btn-act primary-diaper" data-act="open-dp-intake">${ICON('plus')} 囤货入库</button>
+      <button type="button" class="btn-act ghost-diaper" data-act="open-dp-calibrate">库存校准</button>
+    </div>
+    <button type="button" class="mini-act full" data-act="open-dp-settings">${ICON('tune')} 设置单价与预警阈值</button>`;
+}
+
+function dpIntakeHtml() {
+  const it = ui.dpIntake;
+  const d = state.diaper;
+  const total = it.price != null && !isNaN(it.price) ? it.price * it.count : null;
+  const after = Math.round(d.pieces) + it.count;
+  const afterDays = d.avgDaily ? Math.floor(after / d.avgDaily) : null;
+  return `
+    <div class="sheet-head">
+      <h3>纸尿裤 · 囤货入库</h3>
+      <button type="button" class="icon-btn plain" data-act="close-sheet" aria-label="关闭">${ICON('x')}</button>
+    </div>
+    <div class="sheet-prod">
+      <span class="st-ic diaper">${ICON('diaper')}</span>
+      <div><strong>纸尿裤</strong><small>当前库存 ${d.pieces} 片 · 单一总库存</small></div>
+    </div>
+    <div class="sheet-block">
+      <div class="block-cap">入库片数</div>
+      <div class="stepper">
+        <button type="button" class="step-btn" data-act="dp-step" data-step="-10" aria-label="减少十片">−</button>
+        <div class="step-val"><span>${it.count}</span><small>片</small></div>
+        <button type="button" class="step-btn" data-act="dp-step" data-step="10" aria-label="增加十片">＋</button>
+      </div>
+      <div class="pill-row center">
+        ${[80, 120, 200].map((n) => `<button type="button" class="pill ${n === it.count ? 'on' : ''}" data-act="dp-quick" data-set="${n}">${n} 片</button>`).join('')}
+      </div>
+    </div>
+    <div class="sheet-block">
+      <div class="frow" style="border-bottom:0">
+        <span class="flabel">单价</span>
+        <input class="finput" id="dpIntakePrice" type="number" inputmode="decimal" min="0" step="0.01" placeholder="可空" value="${it.price == null ? '' : it.price}" aria-label="每片单价（元）">
+        <span class="funit">元/片</span>
+      </div>
+      <div class="sum-row"><span>合计</span><b id="dpIntakeTotal">${total == null ? '—' : '¥' + fmtYuan(total)}</b></div>
+    </div>
+    <div class="info-list">
+      <div><span>入库后库存</span><b>${after} 片</b></div>
+      <div><span>入库后预计可用</span><b>约 ${afterDays === null ? '—' : afterDays} 天</b></div>
+    </div>
+    <button type="button" class="sheet-btn primary-diaper" data-act="dp-intake-confirm" id="dpIntakeConfirm">入库 ${it.count} 片${total == null ? '' : ' · ¥' + fmtYuan(total)}</button>`;
+}
+
+function dpCalibrateHtml() {
+  const d = state.diaper;
+  return `
+    <div class="sheet-head">
+      <h3>纸尿裤 · 库存校准</h3>
+      <button type="button" class="icon-btn plain" data-act="close-sheet" aria-label="关闭">${ICON('x')}</button>
+    </div>
+    <p class="sheet-sub">漏记排泄或实际余片对不上时，直接改当前总余片数；改动会记入库存流水。</p>
+    <div class="sheet-block">
+      <div class="frow" style="border-bottom:0">
+        <span class="flabel">当前余片</span>
+        <input class="finput" id="dpCalPieces" type="number" inputmode="numeric" min="0" step="1" value="${d.pieces}">
+        <span class="funit">片</span>
+      </div>
+    </div>
+    <button type="button" class="sheet-btn primary-diaper" data-act="dp-calibrate-save">保存校准</button>`;
+}
+
+function dpSettingsHtml() {
+  const d = state.diaper;
+  return `
+    <div class="sheet-head">
+      <h3>纸尿裤 · 设置</h3>
+      <button type="button" class="icon-btn plain" data-act="close-sheet" aria-label="关闭">${ICON('x')}</button>
+    </div>
+    <p class="sheet-sub">单价留空时界面隐藏金额；剩余可用天数 ≤ 阈值时在资产卡标色并进首页提醒条。</p>
+    <div class="sheet-block">
+      <div class="frow">
+        <span class="flabel">单价</span>
+        <input class="finput" id="dpSetPrice" type="number" inputmode="decimal" min="0" step="0.01" placeholder="可空" value="${d.price == null ? '' : d.price}">
+        <span class="funit">元/片</span>
+      </div>
+      <div class="frow" style="border-bottom:0">
+        <span class="flabel">天数预警</span>
+        <span class="fpre">预计可用 ≤</span>
+        <input class="finput" id="dpSetLowDays" type="number" inputmode="numeric" min="1" step="1" value="${d.lowDaysThreshold}">
+        <span class="funit">天</span>
+      </div>
+    </div>
+    <p class="sheet-hint">纸尿裤第一版只维护单一总库存；日夜两池放第二批。</p>
+    <button type="button" class="sheet-btn primary-diaper" data-act="dp-settings-save">保存设置</button>`;
+}
+
+/* ---------------- 动作处理 ---------------- */
+const ACTIONS = {
+  proto() { toast('原型：记录人 / 设置沿用现有入口'); },
+  'proto-tab'(el) { toast(`原型只演示「统计」tab（点了「${el.dataset.name}」）`); },
+  'close-sheet'() { closeSheet(); },
+  'open-milk'() { showScreen('milk'); },
+  'back-stats'() { showScreen('stats'); },
+  'open-diaper'() { showSheet(diaperSheetHtml()); },
+
+  'open-new-can'() { showSheet(newCanHtml()); },
+  'new-can-confirm'() {
+    const m = state.milk;
+    if (m.kept <= 0) { toast('没有未开封的罐了'); return; }
+    m.kept -= 1; m.current = m.canGrams; m.openedAt = TODAY; m.logs = [];
+    closeSheet(); renderAll();
+    toast(`已开新罐 · ${m.canGrams} g，未开封 ${m.kept} 罐`);
+  },
+
+  'open-intake'() { openIntakeSheet(); },
+  'intake-step'(el) {
+    if (!ui.intake) return;
+    ui.intake.count = Math.max(1, Math.min(20, ui.intake.count + Number(el.dataset.step)));
+    refreshIntake();
+  },
+  'intake-quick'(el) {
+    if (!ui.intake) return;
+    ui.intake.count = Number(el.dataset.set);
+    refreshIntake();
+  },
+  'intake-confirm'() {
+    if (!ui.intake) return;
+    const raw = ($('#intakePrice') ? $('#intakePrice').value : '').trim();
+    let price = state.milk.price;
+    if (raw !== '') {
+      const v = Number(raw);
+      if (!isFinite(v) || v < 0) { toast('单价要填数字'); return; }
+      price = Math.round(v * 100) / 100;
+    } else price = null;
+    state.milk.price = price;
+    state.milk.kept = Math.round(Number(state.milk.kept) || 0) + ui.intake.count;
+    const n = ui.intake.count;
+    closeSheet(); renderAll();
+    toast(`已入库 ${n} 罐 · 未开封 ${state.milk.kept} 罐`);
+  },
+
+  'open-switch'() { ui.switchSel = null; showSheet(switchHtml()); },
+  'switch-pick'(el) { ui.switchSel = el.dataset.id; refreshSheet(switchHtml()); },
+  'switch-confirm'() {
+    const curId = (PRODUCTS.find((p) => p.name === state.milk.name) || {}).id;
+    const selId = ui.switchSel || curId || 'p2';
+    const sel = PRODUCTS.find((p) => p.id === selId);
+    if (!sel) return;
+    if (sel.id === curId) { closeSheet(); toast('当前已经是这款商品'); return; }
+    state.milk.name = sel.name;
+    state.milk.price = sel.price;
+    state.milk.canGrams = sel.canGrams;
+    state.milk.current = Math.min(state.milk.current, sel.canGrams);
+    closeSheet(); renderAll();
+    toast(`已切换为「${sel.name}」`);
+  },
+
+  'open-settings'() { showSheet(settingsHtml()); },
+  'settings-save'() {
+    const m = state.milk;
+    const name = $('#setName').value.trim();
+    if (!name) { toast('商品名不能为空'); $('#setName').focus(); return; }
+    const num = (id, min) => {
+      const raw = $('#' + id).value.trim();
+      const v = Number(raw);
+      if (raw === '' || !isFinite(v) || v < min) return null;
+      return v;
+    };
+    const canGrams = num('setCanGrams', 1);
+    const scoopMl = num('setScoopMl', 1);
+    const scoopGrams = num('setScoopGrams', 0.1);
+    const openDays = num('setOpenDays', 1);
+    const lowCan = num('setLowCan', 0);
+    const lowDays = num('setLowDays', 1);
+    if (canGrams === null) { toast('每罐克数要 ≥ 1'); return; }
+    if (scoopMl === null) { toast('冲调毫升要 ≥ 1'); return; }
+    if (scoopGrams === null) { toast('每勺克数要 > 0'); return; }
+    if (openDays === null) { toast('开罐建议天数要 ≥ 1'); return; }
+    if (lowCan === null) { toast('剩罐预警要 ≥ 0'); return; }
+    if (lowDays === null) { toast('天数预警要 ≥ 1'); return; }
+    const priceRaw = $('#setPrice').value.trim();
+    let price = null;
+    if (priceRaw !== '') {
+      const v = Number(priceRaw);
+      if (!isFinite(v) || v < 0) { toast('单价要填数字（可留空）'); return; }
+      price = Math.round(v * 100) / 100;
+    }
+    m.name = name.slice(0, 40);
+    m.canGrams = canGrams;
+    m.price = price;
+    m.scoopMl = scoopMl;
+    m.scoopGrams = scoopGrams;
+    m.openDays = Math.round(openDays);
+    m.lowCanThreshold = Math.round(lowCan);
+    m.lowDaysThreshold = Math.round(lowDays);
+    m.current = Math.min(m.current, canGrams);
+    closeSheet(); renderAll();
+    toast('已保存商品设置');
+  },
+
+  'open-calibrate'() { showSheet(calibrateHtml()); },
+  'calibrate-save'() {
+    const m = state.milk;
+    const curRaw = $('#calCurrent').value.trim();
+    const keptRaw = $('#calKept').value.trim();
+    const cur = Number(curRaw), kept = Number(keptRaw);
+    if (curRaw === '' || !isFinite(cur) || cur < 0) { toast('当前罐余量要 ≥ 0'); return; }
+    if (keptRaw === '' || !isFinite(kept) || kept < 0) { toast('未开封罐数要 ≥ 0'); return; }
+    m.current = Math.min(m.canGrams, Math.round(cur));
+    m.kept = Math.round(kept);
+    closeSheet(); renderAll();
+    toast(`已校准 · 当前罐 ${m.current} g，未开封 ${m.kept} 罐`);
+  },
+
+  'open-logs'() { showSheet(logsSheetHtml()); },
+  'toggle-auto'() {
+    state.milk.auto = !state.milk.auto;
+    renderMilkPage();
+    toast(state.milk.auto ? '已开启自动扣减：配方奶瓶喂按勺扣减余量' : '已关闭自动扣减：记得定期库存校准');
+  },
+
+  'open-dp-intake'() { ui.dpIntake = { count: 120, price: state.diaper.price }; showSheet(dpIntakeHtml()); },
+  'dp-step'(el) {
+    if (!ui.dpIntake) return;
+    ui.dpIntake.count = Math.max(10, Math.min(600, ui.dpIntake.count + Number(el.dataset.step)));
+    refreshSheet(dpIntakeHtml());
+  },
+  'dp-quick'(el) {
+    if (!ui.dpIntake) return;
+    ui.dpIntake.count = Number(el.dataset.set);
+    refreshSheet(dpIntakeHtml());
+  },
+  'dp-intake-confirm'() {
+    if (!ui.dpIntake) return;
+    const raw = ($('#dpIntakePrice') ? $('#dpIntakePrice').value : '').trim();
+    let price = state.diaper.price;
+    if (raw !== '') {
+      const v = Number(raw);
+      if (!isFinite(v) || v < 0) { toast('单价要填数字'); return; }
+      price = Math.round(v * 100) / 100;
+    } else price = null;
+    state.diaper.price = price;
+    state.diaper.pieces = Math.round(Number(state.diaper.pieces) || 0) + ui.dpIntake.count;
+    const n = ui.dpIntake.count;
+    closeSheet(); renderAll();
+    toast(`已入库 ${n} 片 · 当前 ${state.diaper.pieces} 片`);
+  },
+  'open-dp-calibrate'() { showSheet(dpCalibrateHtml()); },
+  'dp-calibrate-save'() {
+    const raw = $('#dpCalPieces').value.trim();
+    const v = Number(raw);
+    if (raw === '' || !isFinite(v) || v < 0) { toast('总余片数要 ≥ 0'); return; }
+    state.diaper.pieces = Math.round(v);
+    closeSheet(); renderAll();
+    toast(`已校准 · 总余 ${state.diaper.pieces} 片`);
+  },
+  'open-dp-settings'() { showSheet(dpSettingsHtml()); },
+  'dp-settings-save'() {
+    const d = state.diaper;
+    const priceRaw = $('#dpSetPrice').value.trim();
+    let price = null;
+    if (priceRaw !== '') {
+      const v = Number(priceRaw);
+      if (!isFinite(v) || v < 0) { toast('单价要填数字（可留空）'); return; }
+      price = Math.round(v * 100) / 100;
+    }
+    const lowRaw = $('#dpSetLowDays').value.trim();
+    const low = Number(lowRaw);
+    if (lowRaw === '' || !isFinite(low) || low < 1) { toast('天数预警要 ≥ 1'); return; }
+    d.price = price;
+    d.lowDaysThreshold = Math.round(low);
+    closeSheet(); renderAll();
+    toast('已保存纸尿裤设置');
+  },
+
+  'add-milk-demo'() {
+    state.milkOn = true;
+    renderAll();
+    toast('已添加示例奶粉商品（实际走「商品设置」表单）');
+  },
+  'add-diaper-demo'() {
+    state.diaperOn = true;
+    renderAll();
+    toast('已添加示例纸尿裤库存（实际走入库 / 设置）');
+  },
+};
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const fn = ACTIONS[el.dataset.act];
+  if (fn) fn(el, e);
+});
+
+/* 入库单价实时算合计 */
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'intakePrice' && ui.intake) {
+    const raw = e.target.value.trim();
+    const v = Number(raw);
+    const valid = raw !== '' && isFinite(v) && v >= 0;
+    const total = valid ? v * ui.intake.count : null;
+    const tot = $('#intakeTotal'); if (tot) tot.textContent = total == null ? '—' : '¥' + fmtYuan(total);
+    const btn = $('#intakeConfirm'); if (btn) btn.textContent = `入库 ${ui.intake.count} 罐${total == null ? '' : ' · ¥' + fmtYuan(total)}`;
+  }
+  if (e.target.id === 'dpIntakePrice' && ui.dpIntake) {
+    const raw = e.target.value.trim();
+    const v = Number(raw);
+    const valid = raw !== '' && isFinite(v) && v >= 0;
+    const total = valid ? v * ui.dpIntake.count : null;
+    const tot = $('#dpIntakeTotal'); if (tot) tot.textContent = total == null ? '—' : '¥' + fmtYuan(total);
+    const btn = $('#dpIntakeConfirm'); if (btn) btn.textContent = `入库 ${ui.dpIntake.count} 片${total == null ? '' : ' · ¥' + fmtYuan(total)}`;
+  }
+});
+
+/* ---------------- 全量渲染 ---------------- */
+function renderAll() {
+  renderStats();
+  if (state.screen === 'milk') renderMilkPage();
+  syncToolbar();
+}
+
+/* ---------------- 工具栏：预警态 / 空状态 / 深色 ---------------- */
+function applyMode() {
+  if (state.mode === 'low') {
+    state.milk.kept = 1;
+    state.milk.openedAt = '2026-11-30'; // 已开 26 天 → 建议剩 2 天（临期）
+  } else {
+    state.milk.kept = 2;
+    state.milk.openedAt = '2026-12-22';
+  }
+}
+function syncToolbar() {
+  $('#btnWarn').classList.toggle('on', state.mode === 'low');
+  $('#btnWarn').textContent = state.mode === 'low' ? '预警态 · 开' : '预警态';
+  $('#btnEmpty').classList.toggle('on', !state.milkOn && !state.diaperOn);
+  $('#btnEmpty').textContent = (!state.milkOn && !state.diaperOn) ? '空状态 · 开' : '空状态';
+  $('#btnTheme').textContent = document.documentElement.dataset.theme === 'dark' ? '浅色模式' : '深色模式';
+}
+$('#btnWarn').addEventListener('click', () => {
+  state.mode = state.mode === 'low' ? 'normal' : 'low';
+  if (state.mode === 'low') { state.milkOn = true; state.diaperOn = true; }
+  applyMode();
+  renderAll();
+});
+$('#btnEmpty').addEventListener('click', () => {
+  const goingEmpty = !(!state.milkOn && !state.diaperOn);
+  if (goingEmpty) {
+    state.milkOn = false; state.diaperOn = false;
+    showScreen('stats');
+  } else {
+    state.milkOn = true; state.diaperOn = true;
+  }
+  renderAll();
+});
+$('#btnTheme').addEventListener('click', () => {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+  syncToolbar();
+});
+
+/* ---------------- 初始化（支持 ?screen=milk&mode=low&sheet=intake|logs|... 便于截图验收） ---------------- */
+(function init() {
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('mode') === 'low') { state.mode = 'low'; applyMode(); }
+  if (qs.get('empty') === '1') { state.milkOn = false; state.diaperOn = false; }
+  if (qs.get('theme') === 'dark') document.documentElement.dataset.theme = 'dark';
+  renderAll();
+  if (qs.get('screen') === 'milk' && state.milkOn) showScreen('milk');
+  const sheet = qs.get('sheet');
+  if (sheet === 'intake') openIntakeSheet();
+  else if (sheet === 'newcan') showSheet(newCanHtml());
+  else if (sheet === 'settings') showSheet(settingsHtml());
+  else if (sheet === 'switch') { ui.switchSel = null; showSheet(switchHtml()); }
+  else if (sheet === 'calibrate') showSheet(calibrateHtml());
+  else if (sheet === 'logs') showSheet(logsSheetHtml());
+  else if (sheet === 'diaper') showSheet(diaperSheetHtml());
+  else if (sheet === 'dpsettings') showSheet(dpSettingsHtml());
+  else if (sheet === 'dpcalibrate') showSheet(dpCalibrateHtml());
+})();
+</script>
+</body>
+</html>
