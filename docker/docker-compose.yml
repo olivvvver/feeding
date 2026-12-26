@@ -2,7 +2,9 @@ name: feeding-book
 
 services:
   web:
-    build: .
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
     image: feeding-book:latest
     container_name: feeding-book
     restart: unless-stopped
@@ -14,4 +16,4 @@ services:
       FEEDING_COOKIE_SECURE: "1"
       TZ: Asia/Shanghai
     volumes:
-      - ./data:/app/data
+      - ../data:/app/data

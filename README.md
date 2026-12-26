@@ -6,7 +6,7 @@
 > 注：文档中的 `feeding.example.com` 是脱敏示例域名，部署时请换成你自己的域名。
 
 - 对外入口：<https://feeding.example.com>（本机 Cloudflare Tunnel → `http://127.0.0.1:8898`）
-- 设计与需求：[`REQUIREMENTS.md`](REQUIREMENTS.md)、[`design/`](design/)
+- 设计与需求：[`md/REQUIREMENTS.md`](md/REQUIREMENTS.md)、[`design/`](design/)
 - 当前进度：**M1 已上线**（共享口令登录、记录人、三份种子清单 / 条目勾选、PWA、每日备份、导出）；**M2 记录与健康已上线（2026-12-26）**：记录页（喂奶 / 睡眠计时 / 排泄快记 / 补录 / 今日时间线 / 历史日期查看 / 站内提醒条）、健康页（生长测量 + 折线、国家免疫规划 22 剂疫苗与自选疫苗、用药/补剂记录与定时提醒）、新增第 4 个 tab「统计」（资产库占位）；**宝宝资产库（REQUIREMENTS 3.9）待作为 M2 最后切片开发**。
 
 ## 首次使用
@@ -19,9 +19,9 @@
 ## 部署与运维
 
 ```bash
-docker compose up -d --build      # 构建并启动（host 网络，gunicorn 只听 127.0.0.1:8898）
-docker compose logs -f --tail=50  # 查看日志
-docker compose restart            # 重启
+docker compose -f docker/docker-compose.yml up -d --build      # 构建并启动（host 网络，gunicorn 只听 127.0.0.1:8898）
+docker compose -f docker/docker-compose.yml logs -f --tail=50  # 查看日志
+docker compose -f docker/docker-compose.yml restart            # 重启
 ```
 
 - 端口只绑定本机回环 `127.0.0.1:8898`，外网只能经 Cloudflare Tunnel 进入；隧道侧已添加 `feeding.example.com → http://localhost:8898`。
@@ -43,7 +43,7 @@ docker compose restart            # 重启
 静态资源没有构建链，直接改 `app/static/app.css` / `app/static/app.js` / `app/templates/` 后重新构建容器：
 
 ```bash
-docker compose up -d --build
+docker compose -f docker/docker-compose.yml up -d --build
 ```
 
 Service Worker 对静态资源采用「网络优先、失败回退缓存」，更新后重新打开即生效。
@@ -66,7 +66,12 @@ app/
 tests/test_m1.py     M1 回归测试（pytest）
 tests/test_list_groups.py  清单分组 / 类型 / 金额测试
 tests/test_m2.py     M2 回归测试（记录 / 健康 / 提醒 / 撤销 / 导出）
-Dockerfile / docker-compose.yml
+docker/
+  Dockerfile
+  docker-compose.yml
+  Dockerfile.dockerignore
+md/
+  REQUIREMENTS.md   需求文档与决策记录
 ```
 
 ## 本地测试

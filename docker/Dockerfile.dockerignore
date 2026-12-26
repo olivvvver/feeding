@@ -3,9 +3,9 @@
 data
 tests
 design
-docs
+md
+outputs
 __pycache__
 *.pyc
 .pytest_cache
 .workbuddy
-REQUIREMENTS.md
