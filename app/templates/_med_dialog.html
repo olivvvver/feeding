@@ -1,0 +1,47 @@
+{# 用药弹层（记录页与健康页共用）：新增时可开定时提醒，编辑时只改记录 #}
+<dialog class="sheet" id="medDialog" aria-label="记录用药/补剂">
+  <div class="sheet-head">
+    <h3 id="medDialogTitle">记录用药/补剂</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <form method="post" id="medForm" action="{{ url_for('records.create_med') }}" data-need-by>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+    <input type="hidden" name="record_by" value="">
+    <div class="med-quick" id="medQuick">
+      {% for q in med_quick %}
+      <button type="button" class="pill" data-quick-drug="{{ q }}">{{ q }}</button>
+      {% endfor %}
+    </div>
+    <div class="field-row">
+      <span class="f-label">药品</span>
+      <input type="text" name="drug" id="medDrug" placeholder="药名或补剂" maxlength="60" autocomplete="off" required>
+    </div>
+    <div class="field-row">
+      <span class="f-label">剂量</span>
+      <input type="text" name="dose" id="medDose" placeholder="如 2.5 ml / 1 滴" maxlength="60" autocomplete="off">
+    </div>
+    <div data-tp-row="med" data-label="时间" data-name="time" data-initial="" data-days="-1,0,1"></div>
+    <div class="med-rem-box" id="medRemBox">
+      <div class="med-rem-cap">
+        <span>定时提醒<small>保存后首页出现提醒条</small></span>
+        <button type="button" class="toggle" id="medRemToggle" role="switch" aria-checked="false" aria-label="定时提醒"></button>
+      </div>
+      <input type="hidden" name="reminder" id="medReminder" value="0">
+      <div class="med-rem-opts" id="medRemOpts" hidden>
+        <div class="pill-row" style="margin:0">
+          {% for h in med_intervals %}
+          <button type="button" class="pill {{ 'on' if h == 6 else '' }}" data-int="{{ h }}">每 {{ h }} 小时</button>
+          {% endfor %}
+        </div>
+      </div>
+      <input type="hidden" name="interval_hours" id="medInterval" value="6">
+    </div>
+    <div class="field-row">
+      <span class="f-label">备注</span>
+      <input type="text" name="note" id="medNote" placeholder="可选，如 体温 38.5℃" maxlength="200" autocomplete="off">
+    </div>
+    <button type="submit" class="btn btn-med" id="medSave">保存</button>
+  </form>
+  <button type="button" class="btn-text-danger" id="medDelBtn" hidden>删除这条记录</button>
+</dialog>

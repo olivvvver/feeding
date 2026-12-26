@@ -3,16 +3,75 @@
 from __future__ import annotations
 
 import hmac
+import re
 import secrets
 from datetime import datetime, timezone
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from flask import abort, current_app, g, request, session
+from flask import abort, current_app, flash, g, request, session
 
 from .db import get_db, utc_now
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
+
+# 数量与单价输入的格式：最多 5 位整数 + 2 位小数（数量）；最多 7 位整数 + 2 位小数（单价）
+_QTY_RE = re.compile(r"^\d{1,5}(?:\.\d{1,2})?$")
+_PRICE_RE = re.compile(r"^\d{1,7}(?:\.\d{1,2})?$")
+
+
+# ------------------------------------------------------------
+# 数量与金额
+# ------------------------------------------------------------
+def parse_qty(text: str | None) -> float | None:
+    """把数量输入框文本解析为数字；空返回 None，非法抛 ValueError。"""
+    s = (text or "").strip()
+    if not s:
+        return None
+    if not _QTY_RE.match(s):
+        raise ValueError("数量要填数字，最多两位小数")
+    value = float(s)
+    if value <= 0:
+        raise ValueError("数量要大于 0")
+    return value
+
+
+def parse_price_cents(text: str | None) -> int | None:
+    """把单价（元）输入框文本解析为分；空返回 None，非法抛 ValueError。"""
+    s = (text or "").strip().replace("¥", "").replace("￥", "")
+    if not s:
+        return None
+    if not _PRICE_RE.match(s):
+        raise ValueError("单价要填数字（元），最多两位小数")
+    try:
+        return int((Decimal(s) * 100).to_integral_value(rounding=ROUND_HALF_UP))
+    except InvalidOperation as exc:  # 理论上正则已挡住
+        raise ValueError("单价要填数字（元），最多两位小数") from exc
+
+
+def qty_text(qty: float | None) -> str:
+    """数量数字转展示文本：2.0 → 2，0.5 → 0.5；空返回空串。"""
+    if qty is None:
+        return ""
+    return format(Decimal(str(qty)).normalize(), "f")
+
+
+def yuan_text(cents: int | None) -> str:
+    """分转展示文本：12800 → 128，1250 → 12.5；空返回空串。"""
+    if cents is None:
+        return ""
+    value = (Decimal(int(cents)) / 100).quantize(Decimal("0.01"))
+    text = f"{value:.2f}"
+    return text.rstrip("0").rstrip(".") or "0"
+
+
+def item_amount_cents(price_cents: int | None, qty: float | None) -> int | None:
+    """条目小计（分）= 单价 × 数量；没填单价返回 None，没填数量按 1 计。"""
+    if price_cents is None:
+        return None
+    q = Decimal(str(qty if qty is not None else 1))
+    return int((Decimal(int(price_cents)) * q).to_integral_value(rounding=ROUND_HALF_UP))
 
 
 # ------------------------------------------------------------
@@ -54,6 +113,17 @@ def fmt_dt(value: str | None, with_time: bool = True) -> str:
     if same_day:
         return "今天"
     return f"{local.month}月{local.day}日"
+
+
+def flash_field(dialog: str, field: str, message: str, value: str | None = None) -> None:
+    """字段级校验失败：带弹窗 id 与输入框 id，重定向后在对应输入框下方用行内样式提示。
+
+    value 用于回填用户刚输入的非敏感内容（清单名、记录人称呼）；口令绝不回填。
+    """
+    data = {"dialog": dialog, "field": field, "msg": message}
+    if value:
+        data["value"] = value
+    flash(data, "field-error")
 
 
 # ------------------------------------------------------------
@@ -132,6 +202,7 @@ def init_app(app) -> None:
     app.jinja_env.filters["fmt_dt"] = fmt_dt
     app.jinja_env.filters["fmt_day"] = lambda v: fmt_dt(v, with_time=False)
     app.jinja_env.filters["fmt_full"] = lambda v: fmt_dt(v, with_time=True)
+    app.jinja_env.filters["yuan"] = yuan_text
     # 暴露给调试/模板的短时间函数
     app.jinja_env.globals["csrf_token"] = csrf_token
 

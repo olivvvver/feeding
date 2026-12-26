@@ -19,7 +19,7 @@ from pathlib import Path
 
 from flask import Flask, g, jsonify, redirect, request, session, url_for
 
-from . import auth, backup, helpers, main
+from . import auth, backup, helpers, main, records
 from .db import close_db, connect, init_db
 from .helpers import to_shanghai
 
@@ -116,12 +116,13 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     @app.context_processor
     def _inject_layout():
-        """给模板注入记录人名单与最近备份时间（仅登录后查询）。"""
+        """给模板注入记录人名单、最近备份时间、宝宝生日与撤销入口（仅登录后查询）。"""
         if not session.get("auth"):
             return {}
         db = connect(app.config["DB_PATH"])
         try:
             caregivers = db.execute("SELECT id, name FROM caregivers ORDER BY sort, id").fetchall()
+            baby = db.execute("SELECT birth_date FROM baby_profile WHERE id = 1").fetchone()
         finally:
             db.close()
         latest = backup.latest_backup(app)
@@ -129,12 +130,20 @@ def create_app(test_config: dict | None = None) -> Flask:
         if latest is not None:
             mtime = datetime.fromtimestamp(latest.stat().st_mtime, timezone.utc)
             last_text = to_shanghai(mtime).strftime("%m月%d日 %H:%M")
-        return {"caregivers": caregivers, "last_backup_text": last_text}
+        birth = baby["birth_date"] if baby and baby["birth_date"] else ""
+        undo = session.get("undo") or {}
+        return {
+            "caregivers": caregivers,
+            "last_backup_text": last_text,
+            "birth_date": birth,
+            "has_undo": bool(undo.get("op")),
+        }
 
     # 先注册登录拦截，再做 CSRF 校验（helpers.init_app 里挂 before_request）
     helpers.init_app(app)
     app.register_blueprint(auth.bp)
     app.register_blueprint(main.bp)
+    app.register_blueprint(records.bp)
 
     @app.errorhandler(400)
     def _bad_request(err):

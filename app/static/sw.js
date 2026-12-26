@@ -1,6 +1,6 @@
 /* 喂养本 Service Worker：只接管本站静态资源，不缓存任何页面与数据。
    静态资源用「网络优先、失败回退缓存」，避免前端更新后手机一直用旧 JS/CSS。 */
-const CACHE = 'feeding-static-v2';
+const CACHE = 'feeding-static-v7';
 const ASSETS = [
   '/static/app.css',
   '/static/app.js',

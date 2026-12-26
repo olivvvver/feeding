@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}统计 · 喂养本{% endblock %}
+{% block top_left %}
+<div class="eyebrow">资产库 · 统计</div>
+<h1>统计</h1>
+{% endblock %}
+
+{% block content %}
+<section class="page on" id="page-stats" aria-label="统计">
+  <div class="coming-card">
+    <span class="coming-ic chest"><svg class="ic" aria-hidden="true"><use href="#i-chest"/></svg></span>
+    <h2>宝宝资产库即将上线</h2>
+    <p>资产库会作为 M2 的最后一个切片做在这一页：奶粉 / 纸尿裤库存、配方奶瓶喂自动按勺扣减、排泄自动扣 1 片、近 7 天日均预测还够用几天、成本统计与预警。页内其他统计内容后续再讨论。</p>
+    <ul class="coming-list">
+      <li>奶粉：余量（罐 / 克）、开罐期限、每勺成本、本罐 / 累计消耗</li>
+      <li>纸尿裤：余片、日均片数、预计可用天数</li>
+      <li>预警：剩 ≤1 罐、开罐临期 / 超期、剩余可用 ≤3 天 → 资产卡标色 + 首页提醒条</li>
+    </ul>
+    <a class="btn btn-primary" href="{{ url_for('records.record') }}">回到记录</a>
+  </div>
+</section>
+{% endblock %}

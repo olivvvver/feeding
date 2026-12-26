@@ -38,27 +38,28 @@
         <span class="lm-ic diaper"><svg class="ic"><use href="#i-diaper"/></svg></span>
         <span class="lm-ic growth"><svg class="ic"><use href="#i-ruler"/></svg></span>
       </div>
-      <p>喂奶 · 睡眠 · 尿布 · 成长 · 疫苗 · 用药</p>
+      <p>喂奶 · 睡眠 · 尿布 · 成长 · 疫苗 · 用药/补剂</p>
     </div>
 
     {% if mode == 'setup' %}
     <form method="post" action="{{ url_for('auth.setup') }}" autocomplete="off">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <p class="setup-intro">第一次使用：先给全家人设一个共享口令（至少 4 位）。之后每台手机输入一次就记住了。</p>
-      {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
       <label for="passInput">设置家庭口令</label>
-      <input id="passInput" name="passcode" type="password" inputmode="text" autocomplete="new-password" minlength="4" required placeholder="至少 4 位" autofocus>
+      <input id="passInput" name="passcode" type="password" inputmode="text" autocomplete="new-password" minlength="4" required placeholder="至少 4 位" autofocus class="{{ 'invalid' if error_field == 'passInput' else '' }}"{% if error_field == 'passInput' %} aria-invalid="true"{% endif %}>
+      {% if error and error_field == 'passInput' %}<p class="field-error" role="alert" data-for="passInput">{{ error }}</p>{% endif %}
       <label for="confirmInput">再输一次</label>
-      <input id="confirmInput" name="confirm" type="password" inputmode="text" autocomplete="new-password" minlength="4" required placeholder="确认口令">
+      <input id="confirmInput" name="confirm" type="password" inputmode="text" autocomplete="new-password" minlength="4" required placeholder="确认口令" data-match="#passInput" data-match-msg="两次输入的口令不一致" class="{{ 'invalid' if error_field == 'confirmInput' else '' }}"{% if error_field == 'confirmInput' %} aria-invalid="true"{% endif %}>
+      {% if error and error_field == 'confirmInput' %}<p class="field-error" role="alert" data-for="confirmInput">{{ error }}</p>{% endif %}
       <button class="btn btn-primary" type="submit" style="margin-top:8px">设置并进入</button>
       <p class="hint">口令只存哈希，不保存在任何明文文件里。设置后可在「设置 → 家庭口令」修改。</p>
     </form>
     {% else %}
     <form method="post" action="{{ url_for('auth.login') }}" autocomplete="off">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
       <label for="passInput">家庭口令</label>
-      <input id="passInput" name="passcode" type="password" inputmode="text" autocomplete="current-password" required placeholder="••••••" autofocus>
+      <input id="passInput" name="passcode" type="password" inputmode="text" autocomplete="current-password" required placeholder="••••••" autofocus class="{{ 'invalid' if error_field == 'passInput' else '' }}"{% if error_field == 'passInput' %} aria-invalid="true"{% endif %}>
+      {% if error and error_field == 'passInput' %}<p class="field-error" role="alert" data-for="passInput">{{ error }}</p>{% endif %}
       <button class="btn btn-primary" type="submit" style="margin-top:8px">进入</button>
       <p class="hint">口令问家里管的人要，登录一次这台手机就记住了。<br>第一次使用？<a href="{{ url_for('auth.setup') }}">设置家庭口令</a></p>
     </form>
@@ -70,5 +71,6 @@
     <symbol id="i-diaper" viewBox="0 0 24 24"><path d="M5 6.5h14v3.6c0 4.4-3.1 7.9-7 7.9s-7-3.5-7-7.9z"/><path d="M9.4 14.2c1.8 1.3 3.4 1.3 5.2 0"/></symbol>
     <symbol id="i-ruler" viewBox="0 0 24 24"><rect x="8.2" y="2.8" width="7.6" height="18.4" rx="2.2"/><path d="M10.8 7h2.4M10.8 11h3.4M10.8 15h2.4"/></symbol>
   </svg>
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </body>
 </html>

@@ -5,8 +5,44 @@
 <h1>清单</h1>
 {% endblock %}
 
+{# ---------------- 单个条目行（分组 / 平铺两种视图共用） ---------------- #}
+{% macro todo_row(it) %}
+{% if it.money_meta and it.note %}{% set extra = it.money_meta ~ ' · ' ~ it.note %}
+{% elif it.money_meta %}{% set extra = it.money_meta %}
+{% else %}{% set extra = it.note %}{% endif %}
+<li class="todo {{ 'done' if it.checked_at else '' }}"
+    data-id="{{ it.id }}"
+    data-title="{{ it.title }}"
+    data-category="{{ it.category }}"
+    data-brand="{{ it.brand }}"
+    data-qty="{{ it.qty_text }}"
+    data-unit="{{ it.unit }}"
+    data-price="{{ it.price_cents if it.price_cents is not none else '' }}"
+    data-amount="{{ it.amount_cents if it.amount_cents is not none else '' }}"
+    data-money-meta="{{ it.money_meta }}"
+    data-note="{{ it.note }}"
+    data-checked-by="{{ it.checked_by }}"
+    data-checked="{{ '1' if it.checked_at else '0' }}">
+  <button type="button" class="check" data-check="{{ it.id }}" role="checkbox"
+          aria-checked="{{ 'true' if it.checked_at else 'false' }}" aria-label="{{ it.title }}">
+    <i><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></i>
+  </button>
+  <button type="button" class="todo-body" data-edit="{{ it.id }}">
+    <span class="todo-title">{{ it.title }}{% if it.brand %}<span class="brand">{{ it.brand }}</span>{% endif %}{% if it.qty_label %}<span class="qty">{{ it.qty_label }}</span>{% endif %}{% if it.amount_text %}<span class="price">¥{{ it.amount_text }}</span>{% endif %}</span>
+    {% if it.checked_at %}
+    <span class="todo-meta">{{ it.checked_by }} · {{ it.checked_at|fmt_dt }} 勾选{% if extra %} · {{ extra }}{% endif %}</span>
+    {% elif extra %}
+    <span class="todo-meta">{{ extra }}</span>
+    {% endif %}
+  </button>
+  <button type="button" class="todo-del" data-del="{{ it.id }}" aria-label="删除条目：{{ it.title }}" aria-haspopup="dialog" title="删除条目">
+    <svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>
+  </button>
+</li>
+{% endmacro %}
+
 {% block content %}
-<section class="page on" id="page-lists" aria-label="清单">
+<section class="page on {{ 'has-fab' if lists and items else '' }}" id="page-lists" aria-label="清单">
   {% if lists %}
   <div class="chips" id="listChips" aria-label="切换清单">
     {% for l in lists %}
@@ -26,37 +62,45 @@
     </button>
   </div>
 
-  <ul class="tl" id="todoList" data-list-id="{{ active.id }}">
-    {% for it in items %}
-    <li class="todo {{ 'done' if it.checked_at else '' }}"
-        data-id="{{ it.id }}"
-        data-title="{{ it.title }}"
-        data-qty="{{ it.quantity }}"
-        data-note="{{ it.note }}"
-        data-checked-by="{{ it.checked_by }}"
-        data-checked="{{ '1' if it.checked_at else '0' }}">
-      <button type="button" class="check" data-check="{{ it.id }}" role="checkbox"
-              aria-checked="{{ 'true' if it.checked_at else 'false' }}" aria-label="{{ it.title }}">
-        <i><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></i>
-      </button>
-      <button type="button" class="todo-body" data-edit="{{ it.id }}">
-        <span class="todo-title">{{ it.title }}{% if it.quantity %}<span class="qty">{{ it.quantity }}</span>{% endif %}</span>
-        {% if it.checked_at %}
-        <span class="todo-meta">{{ it.checked_by }} · {{ it.checked_at|fmt_dt }} 勾选{% if it.note %} · {{ it.note }}{% endif %}</span>
-        {% elif it.note %}
-        <span class="todo-meta">{{ it.note }}</span>
-        {% endif %}
-      </button>
-      <button type="button" class="todo-del" data-del="{{ it.id }}" aria-label="删除条目：{{ it.title }}" aria-haspopup="dialog" title="删除条目">
-        <svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg>
-      </button>
-    </li>
+  {% if stats.amount_total is not none %}
+  <div class="total-line" id="totalLine">
+    <span>合计 <b id="amtTotal">¥{{ stats.amount_total|yuan }}</b></span>
+    <span>已备 <b id="amtDone">¥{{ stats.amount_done|yuan }}</b></span>
+  </div>
+  {% endif %}
+
+  <div id="todoList" data-list-id="{{ active.id }}">
+    {% if not items %}
+    <ul class="tl">
+      <li class="tl-empty">这一份清单还没有条目，点下面「添加条目」。</li>
+    </ul>
+    {% elif grouped %}
+      {% for g in groups %}
+      <section class="group">
+        <div class="group-head" data-group-head="{{ g.key }}">
+          <h2>{{ g.name }}</h2>
+          <span class="group-sub">已备 <b data-g-done>{{ g.done }}</b>/<span data-g-total>{{ g.total }}</span>{% if g.amount_total is not none %} · <span data-g-amt>¥{{ g.amount_total|yuan }}</span>{% endif %}</span>
+        </div>
+        <ul class="tl">
+          {% for it in g['items'] %}{{ todo_row(it) }}{% endfor %}
+        </ul>
+      </section>
+      {% endfor %}
     {% else %}
-    <li class="tl-empty">这一份清单还没有条目，点下面「添加条目」。</li>
-    {% endfor %}
-  </ul>
+      <ul class="tl">
+        {% for it in items %}{{ todo_row(it) }}{% endfor %}
+      </ul>
+    {% endif %}
+  </div>
 
   <button type="button" class="add-row" id="btnAddItem"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>添加条目</button>
+
+  {% if lists and items %}
+  {# 悬浮「＋」：列表较长时不用滑到底也能添加条目 #}
+  <button type="button" class="fab" id="btnFabAdd" aria-label="添加条目" title="添加条目">
+    <svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>
+  </button>
+  {% endif %}
 
   {% if not seed_imported %}
   <form method="post" action="{{ url_for('main.import_seed_lists') }}" style="margin:0">
@@ -99,7 +143,7 @@
 {% endif %}
 
 {# ---------------- 新建清单弹层 ---------------- #}
-<dialog class="sheet" id="newListDialog" aria-label="新建清单">
+<dialog class="card" id="newListDialog" aria-label="新建清单">
   <div class="sheet-head">
     <h3>新建清单</h3>
     <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
@@ -110,12 +154,21 @@
       <label class="f-label" for="nlName" style="width:46px">名称</label>
       <input type="text" id="nlName" name="name" placeholder="例如：出院手续" maxlength="20" required autocomplete="off">
     </div>
+    <div class="field-block">
+      <span class="f-label">类型</span>
+      <div class="seg" id="nlKindSeg" role="tablist" aria-label="清单类型" style="margin-top:8px">
+        <button type="button" class="on" data-kind="todo" role="tab" aria-selected="true">待办清单</button>
+        <button type="button" data-kind="supply" role="tab" aria-selected="false">物资清单</button>
+      </div>
+      <input type="hidden" name="kind" id="nlKind" value="todo">
+      <p class="set-note" id="nlKindNote">待办清单只有名称和备注；物资清单带 分组 / 品牌型号 / 数量 / 单价。</p>
+    </div>
     <button type="submit" class="btn btn-primary" style="margin-top:14px">新建</button>
   </form>
 </dialog>
 
 {# ---------------- 条目弹层（添加 / 编辑 / 删除） ---------------- #}
-<dialog class="sheet" id="itemDialog" aria-label="条目">
+<dialog class="card" id="itemDialog" aria-label="条目">
   <div class="sheet-head">
     <h3 id="itemDialogTitle">添加条目</h3>
     <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
@@ -124,12 +177,34 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="field-row">
       <label class="f-label" for="itTitle" style="width:46px">名称</label>
-      <input type="text" id="itTitle" name="title" placeholder="要准备什么" maxlength="60" required autocomplete="off">
+      <input type="text" id="itTitle" name="title" placeholder="{{ '要准备什么' if rich else '要做什么' }}" maxlength="60" required autocomplete="off">
+    </div>
+    {% if rich %}
+    <div class="field-block">
+      <span class="f-label">分组</span>
+      <div class="cat-pick" id="itCatPick" role="radiogroup" aria-label="分组">
+        <button type="button" class="cat-pill on" data-cat="" role="radio" aria-checked="true">不分组</button>
+        {% for c in categories %}
+        <button type="button" class="cat-pill" data-cat="{{ c }}" role="radio" aria-checked="false">{{ c }}</button>
+        {% endfor %}
+      </div>
+      <input type="hidden" name="category" id="itCategory" value="">
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="itBrand" style="width:46px">品牌</label>
+      <input type="text" id="itBrand" name="brand" placeholder="品牌型号，可选" maxlength="40" autocomplete="off">
     </div>
     <div class="field-row">
       <label class="f-label" for="itQty" style="width:46px">数量</label>
-      <input type="text" id="itQty" name="qty" placeholder="可选，如 ×2 包" maxlength="20" autocomplete="off">
+      <input type="text" id="itQty" name="qty" placeholder="数量" inputmode="decimal" pattern="[0-9]{0,5}(\.[0-9]{1,2})?" autocomplete="off">
+      <input type="text" id="itUnit" name="unit" class="unit-input" placeholder="单位 如包" maxlength="6" autocomplete="off" aria-label="单位">
     </div>
+    <div class="field-row">
+      <label class="f-label" for="itPrice" style="width:46px">单价</label>
+      <input type="text" id="itPrice" name="price" placeholder="元，可选" inputmode="decimal" pattern="[0-9]{0,7}(\.[0-9]{1,2})?" autocomplete="off">
+      <span class="price-live" id="itSubtotal" aria-live="polite"></span>
+    </div>
+    {% endif %}
     <div class="field-row">
       <label class="f-label" for="itNote" style="width:46px">备注</label>
       <input type="text" id="itNote" name="note" placeholder="可选" maxlength="200" autocomplete="off">

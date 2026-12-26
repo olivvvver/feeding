@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS caregivers (
 CREATE TABLE IF NOT EXISTS lists (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     name        TEXT    NOT NULL,        -- 清单名称
+    kind        TEXT    NOT NULL DEFAULT 'todo', -- 清单类型：supply=物资清单（条目带分组/品牌/数量/单价），todo=待办清单（只有名称+备注）
     sort        INTEGER NOT NULL DEFAULT 0, -- 展示顺序
     is_seed     INTEGER NOT NULL DEFAULT 0, -- 是否种子清单：1=种子导入，0=用户新建
     created_at  TEXT    NOT NULL         -- 创建时间（UTC）
@@ -44,8 +45,12 @@ CREATE TABLE IF NOT EXISTS lists (
 CREATE TABLE IF NOT EXISTS list_items (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     list_id     INTEGER NOT NULL REFERENCES lists(id) ON DELETE CASCADE, -- 所属清单
+    category    TEXT    NOT NULL DEFAULT '', -- 分组：产房 / 待产包 / 孕妈 / 小宝宝 / 家里；空 = 不分组
     title       TEXT    NOT NULL,        -- 条目名称
-    quantity    TEXT    NOT NULL DEFAULT '', -- 数量，文本，如 ×2 包（可空）
+    brand       TEXT    NOT NULL DEFAULT '', -- 品牌型号（可空）
+    qty         REAL,                    -- 数量（可空；NULL = 未填数量）
+    unit        TEXT    NOT NULL DEFAULT '', -- 数量单位，如 包 / 套 / 个
+    price_cents INTEGER,                 -- 单价（分，可空）；小计 = 单价 × 数量，不落库
     note        TEXT    NOT NULL DEFAULT '', -- 备注（可空）
     checked_at  TEXT,                    -- 勾选时间（UTC）；NULL = 未勾选
     checked_by  TEXT    NOT NULL DEFAULT '', -- 勾选人姓名（未勾选为空）

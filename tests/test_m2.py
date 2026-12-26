@@ -1,0 +1,481 @@
+"""M2 回归测试：记录（喂奶 / 睡眠 / 排泄）、健康（生长 / 疫苗 / 用药），提醒与撤销。"""
+
+from __future__ import annotations
+
+import json
+import re
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from app import create_app
+from app.db import connect
+
+SH = ZoneInfo("Asia/Shanghai")
+
+
+@pytest.fixture()
+def app(tmp_path, monkeypatch):
+    """每个测试用独立临时数据目录，关闭后台备份线程。"""
+    monkeypatch.setenv("FEEDING_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("FEEDING_DISABLE_BACKUP", "1")
+    application = create_app({"TESTING": True, "SECRET_KEY": "test-secret", "SESSION_COOKIE_SECURE": False})
+    yield application
+
+
+@pytest.fixture()
+def client(app):
+    return app.test_client()
+
+
+def csrf_of(html: str) -> str:
+    """从页面里取 CSRF token（隐藏字段或 meta 标签）。"""
+    m = re.search(r'name="csrf_token"\s+value="([^"]+)"', html) or re.search(r'name="csrf-token"\s+content="([^"]+)"', html)
+    assert m, "页面里应该有 csrf token"
+    return m.group(1)
+
+
+def setup_and_login(client):
+    """走一遍首次设置口令流程，返回已登录的 client。"""
+    html = client.get("/setup").get_data(as_text=True)
+    token = csrf_of(html)
+    resp = client.post("/setup", data={"csrf_token": token, "passcode": "123456", "confirm": "123456"})
+    assert resp.status_code == 302
+    return client
+
+
+def token_of(client, path="/") -> str:
+    """取当前页面 CSRF token。"""
+    return csrf_of(client.get(path).get_data(as_text=True))
+
+
+def local_now() -> str:
+    """当前上海本地时间 → 表单用 YYYY-MM-DDTHH:MM。"""
+    return datetime.now(SH).strftime("%Y-%m-%dT%H:%M")
+
+
+def db_of(app):
+    """测试直连数据库。"""
+    return connect(app.config["DB_PATH"])
+
+
+# ------------------------------------------------------------
+# 页面骨架
+# ------------------------------------------------------------
+def test_record_page_loads_with_empty_state_and_four_tabs(client):
+    setup_and_login(client)
+    html = client.get("/").get_data(as_text=True)
+    assert "今天" in html and "设置宝宝出生日期" in html
+    assert "今日时间线" in html and "今天还没有记录" in html
+    assert "喂奶" in html and "开始睡眠" in html and "大便" in html
+    # 底部四个 tab：记录 / 清单 / 健康 / 统计
+    for label in ("记录", "清单", "健康", "统计"):
+        assert f">{label}" in html
+    assert "宝宝资产库即将上线" in client.get("/stats").get_data(as_text=True)
+
+
+def test_health_pages_render(client):
+    setup_and_login(client)
+    for view in ("growth", "vax", "med"):
+        r = client.get(f"/health?view={view}")
+        assert r.status_code == 200
+    html = client.get("/health?view=vax").get_data(as_text=True)
+    assert "还没设置宝宝出生日期" in html
+    html = client.get("/health?view=growth").get_data(as_text=True)
+    assert "至少两次测量后显示曲线" in html
+
+
+# ------------------------------------------------------------
+# 喂奶
+# ------------------------------------------------------------
+def test_feed_create_shows_on_timeline_and_undo(client, app):
+    setup_and_login(client)
+    token = token_of(client)
+    now = local_now()
+    r = client.post(
+        "/records/feed",
+        data={"csrf_token": token, "type": "formula", "amount_ml": "120", "time": now, "note": "夜奶", "record_by": "爸爸", "next": "/"},
+        follow_redirects=True,
+    )
+    html = r.get_data(as_text=True)
+    assert "已记录 · 奶粉 120 ml" in html
+    assert "奶粉 120 ml" in html and "夜奶" in html
+    assert "今日奶量" in html and "120" in html
+    db = db_of(app)
+    row = db.execute("SELECT * FROM feed_logs").fetchone()
+    assert row["type"] == "formula" and row["amount_ml"] == 120 and row["record_by"] == "爸爸"
+    db.close()
+    # 撤销后记录消失
+    r = client.post("/records/undo", data={"csrf_token": token}, follow_redirects=True)
+    assert "已撤销" in r.get_data(as_text=True)
+    db = db_of(app)
+    assert db.execute("SELECT COUNT(*) AS n FROM feed_logs").fetchone()["n"] == 0
+    db.close()
+
+
+def test_feed_edit_and_delete_and_validation(client, app):
+    setup_and_login(client)
+    token = token_of(client)
+    client.post("/records/feed", data={"csrf_token": token, "type": "breast_milk", "amount_ml": "90", "time": local_now(), "record_by": "妈妈"})
+    db = db_of(app)
+    rid = db.execute("SELECT id FROM feed_logs").fetchone()["id"]
+    db.close()
+    r = client.post(
+        f"/records/feed/{rid}",
+        data={"csrf_token": token, "type": "formula", "amount_ml": "150", "time": local_now(), "note": "改", "record_by": "爸爸"},
+        follow_redirects=True,
+    )
+    assert "已更新 · 奶粉 150 ml" in r.get_data(as_text=True)
+    db = db_of(app)
+    row = db.execute("SELECT * FROM feed_logs WHERE id = ?", (rid,)).fetchone()
+    assert row["type"] == "formula" and row["amount_ml"] == 150
+    db.close()
+    # 非法类型 / 奶量被拒绝
+    r = client.post("/records/feed", data={"csrf_token": token, "type": "juice", "amount_ml": "90", "time": local_now()}, follow_redirects=True)
+    assert "喂奶类型不对" in r.get_data(as_text=True)
+    r = client.post("/records/feed", data={"csrf_token": token, "type": "formula", "amount_ml": "abc", "time": local_now()}, follow_redirects=True)
+    assert "奶量不对" in r.get_data(as_text=True)
+    r = client.post(f"/records/feed/{rid}/delete", data={"csrf_token": token}, follow_redirects=True)
+    assert "已删除喂奶记录" in r.get_data(as_text=True)
+    db = db_of(app)
+    assert db.execute("SELECT COUNT(*) AS n FROM feed_logs").fetchone()["n"] == 0
+    db.close()
+
+
+# ------------------------------------------------------------
+# 睡眠
+# ------------------------------------------------------------
+def test_sleep_toggle_and_manual_records(client, app):
+    setup_and_login(client)
+    token = token_of(client)
+    r = client.post("/records/sleep/start", data={"csrf_token": token, "record_by": "妈妈", "next": "/"}, follow_redirects=True)
+    html = r.get_data(as_text=True)
+    assert "开始计时" in html and "正在睡" in html
+    # 进行中的睡眠只出现在按钮 + 顶部「正在睡…」两处，不在时间线里重复
+    assert html.count("正在睡") == 2
+    db = db_of(app)
+    row = db.execute("SELECT * FROM sleep_sessions").fetchone()
+    assert row["end_at"] is None and row["record_by"] == "妈妈"
+    db.close()
+    r = client.post("/records/sleep/stop", data={"csrf_token": token, "record_by": "妈妈", "next": "/"}, follow_redirects=True)
+    html = r.get_data(as_text=True)
+    assert "已记录 · 睡眠" in html
+    assert "上次睡醒" in html
+    db = db_of(app)
+    row = db.execute("SELECT * FROM sleep_sessions").fetchone()
+    assert row["end_at"] is not None
+    db.close()
+    # 撤销结束 → 回到进行中
+    r = client.post("/records/undo", data={"csrf_token": token}, follow_redirects=True)
+    assert "正在睡" in r.get_data(as_text=True)
+    db = db_of(app)
+    assert db.execute("SELECT end_at FROM sleep_sessions").fetchone()["end_at"] is None
+    db.close()
+
+    # 手动补录（跨午夜按次日算）
+    start = datetime.now(SH).replace(hour=23, minute=30, second=0, microsecond=0) - timedelta(days=1)
+    end = start.replace(hour=1, minute=0) + timedelta(days=1)
+    r = client.post(
+        "/records/sleep",
+        data={"csrf_token": token, "start": start.strftime("%Y-%m-%dT%H:%M"), "end": end.strftime("%Y-%m-%dT%H:%M"), "note": "夜觉", "record_by": "爸爸", "next": "/"},
+        follow_redirects=True,
+    )
+    html = r.get_data(as_text=True)
+    assert "已记录 · 睡眠 1 小时 30 分" in html and "夜觉" in html
+    # 结束时间等于开始 → 报错
+    r = client.post(
+        "/records/sleep",
+        data={"csrf_token": token, "start": "2026-12-20T10:00", "end": "2026-12-20T10:00"},
+        follow_redirects=True,
+    )
+    assert "结束时间要晚于开始时间" in r.get_data(as_text=True)
+
+
+# ------------------------------------------------------------
+# 排泄
+# ------------------------------------------------------------
+def test_diaper_quick_create_edit_delete(client, app):
+    setup_and_login(client)
+    token = token_of(client)
+    r = client.post("/records/diaper", data={"csrf_token": token, "kind": "both", "time": local_now(), "record_by": "奶奶", "next": "/"}, follow_redirects=True)
+    html = r.get_data(as_text=True)
+    assert "已记录 · 大便 + 小便" in html
+    db = db_of(app)
+    row = db.execute("SELECT * FROM diaper_logs").fetchone()
+    assert row["kind"] == "both" and row["record_by"] == "奶奶"
+    rid = row["id"]
+    db.close()
+    r = client.post(
+        f"/records/diaper/{rid}",
+        data={"csrf_token": token, "kind": "poop", "time": local_now(), "amount": "中", "consistency": "糊状", "color": "黄", "note": "正常", "record_by": "妈妈"},
+        follow_redirects=True,
+    )
+    html = r.get_data(as_text=True)
+    assert "已更新 · 大便" in html and "糊状 · 黄 · 中" in html and "正常" in html
+    # 小便会清掉性状 / 颜色
+    client.post(
+        f"/records/diaper/{rid}",
+        data={"csrf_token": token, "kind": "piss", "time": local_now(), "consistency": "糊状", "color": "黄", "amount": "多", "record_by": "妈妈"},
+    )
+    db = db_of(app)
+    row = db.execute("SELECT * FROM diaper_logs WHERE id = ?", (rid,)).fetchone()
+    assert row["kind"] == "piss" and row["consistency"] == "" and row["color"] == "" and row["amount"] == "多"
+    db.close()
+    r = client.post(f"/records/diaper/{rid}/delete", data={"csrf_token": token}, follow_redirects=True)
+    assert "已删除排泄记录" in r.get_data(as_text=True)
+
+
+# ------------------------------------------------------------
+# 历史日期视图
+# ------------------------------------------------------------
+def test_history_view_shows_day_summary_and_hides_inputs(client, app):
+    setup_and_login(client)
+    token = token_of(client)
+    yesterday = (datetime.now(SH) - timedelta(days=1)).date()
+    db = db_of(app)
+    db.execute(
+        "INSERT INTO feed_logs (time, feed_mode, type, amount_ml, note, record_by, created_at, updated_at) VALUES (?, 'bottle', 'breast_milk', 70, '', '妈妈', '', '')",
+        (f"{yesterday.isoformat()}T02:00:00Z",),
+    )
+    db.execute(
+        "INSERT INTO feed_logs (time, feed_mode, type, amount_ml, note, record_by, created_at, updated_at) VALUES (?, 'bottle', 'formula', 80, '', '爸爸', '', '')",
+        (f"{yesterday.isoformat()}T05:00:00Z",),
+    )
+    db.execute(
+        "INSERT INTO sleep_sessions (start_at, end_at, note, record_by, created_at, updated_at) VALUES (?, ?, '', '妈妈', '', '')",
+        (f"{yesterday.isoformat()}T01:00:00Z", f"{yesterday.isoformat()}T03:00:00Z"),
+    )
+    db.execute(
+        "INSERT INTO diaper_logs (time, kind, amount, consistency, color, note, record_by, created_at, updated_at) VALUES (?, 'poop', '', '', '', '', '奶奶', '', '')",
+        (f"{yesterday.isoformat()}T04:00:00Z",),
+    )
+    db.commit()
+    db.close()
+
+    html = client.get(f"/?date={yesterday.isoformat()}").get_data(as_text=True)
+    assert "母乳 70 ml · 奶粉 80 ml" in html and "150" in html
+    assert "当日睡眠" in html and "2 小时" in html
+    assert "大便 1 次 · 小便 0 次" in html
+    assert "前一天" in html and "回到今天" in html
+    # 历史视图隐藏大按钮与补录
+    assert 'id="btnFeed"' not in html and 'id="btnBackfill"' not in html
+    # 未来日期被夹回今天
+    future = (datetime.now(SH) + timedelta(days=3)).date().isoformat()
+    html = client.get(f"/?date={future}").get_data(as_text=True)
+    assert "今日时间线" in html
+
+
+# ------------------------------------------------------------
+# 生长
+# ------------------------------------------------------------
+def test_growth_crud_and_chart(client, app):
+    setup_and_login(client)
+    token = token_of(client)
+    r = client.post(
+        "/records/growth",
+        data={"csrf_token": token, "date": "2026-11-08", "weight_kg": "3.3", "height_cm": "50", "head_cm": "34", "note": "出生", "record_by": "爸爸", "next": "/health?view=growth"},
+        follow_redirects=True,
+    )
+    html = r.get_data(as_text=True)
+    assert "已记录测量" in html
+    assert "3.3" in html and "最新测量" in html
+    assert "至少两次测量后显示曲线" in html
+    client.post(
+        "/records/growth",
+        data={"csrf_token": token, "date": "2026-12-05", "weight_kg": "4.4", "height_cm": "55.5", "head_cm": "37.2", "record_by": "妈妈"},
+    )
+    html = client.get("/health?view=growth").get_data(as_text=True)
+    assert "至少两次测量后显示曲线" not in html
+    assert "ch-line" in html and "4.4 kg" in html
+    # 一个值都没填被拒绝
+    r = client.post("/records/growth", data={"csrf_token": token, "date": "2026-12-06", "weight_kg": "", "height_cm": "", "head_cm": ""}, follow_redirects=True)
+    assert "至少填一项" in r.get_data(as_text=True)
+    db = db_of(app)
+    rows = db.execute("SELECT * FROM growth_logs ORDER BY date").fetchall()
+    assert len(rows) == 2
+    rid = rows[1]["id"]
+    db.close()
+    r = client.post(
+        f"/records/growth/{rid}",
+        data={"csrf_token": token, "date": "2026-12-06", "weight_kg": "4.6", "height_cm": "56", "head_cm": "", "record_by": "妈妈"},
+        follow_redirects=True,
+    )
+    assert "已更新测量" in r.get_data(as_text=True)
+    r = client.post(f"/records/growth/{rid}/delete", data={"csrf_token": token}, follow_redirects=True)
+    assert "已删除测量记录" in r.get_data(as_text=True)
+    db = db_of(app)
+    assert db.execute("SELECT COUNT(*) AS n FROM growth_logs").fetchone()["n"] == 1
+    db.close()
+
+
+# ------------------------------------------------------------
+# 宝宝生日 + 疫苗
+# ------------------------------------------------------------
+def test_birth_date_vax_plan_status_and_records(client, app):
+    setup_and_login(client)
+    token = token_of(client)
+    birth = datetime.now(SH).date().isoformat()
+    r = client.post("/settings/birth-date", data={"csrf_token": token, "birth_date": birth, "next": "/"}, follow_redirects=True)
+    html = r.get_data(as_text=True)
+    assert "已设置宝宝出生日期" in html
+    assert "宝宝今天 0 周 0 天" in html
+
+    html = client.get("/health?view=vax").get_data(as_text=True)
+    assert "已接种 0 / 22 剂" in html and "乙肝疫苗" in html and "今日" not in html
+    # 当天出生：出生剂应种今天
+    assert "今天" in html
+    # 首页提醒条出现疫苗提醒（最多 2 条）
+    html = client.get("/").get_data(as_text=True)
+    assert "疫苗 · 乙肝疫苗 第 1 剂" in html and 'data-auto-open="1"' not in html
+    # 点提醒进疫苗页自动打开弹层
+    html = client.get("/health?view=vax&open=hepb1").get_data(as_text=True)
+    assert 'data-auto-open="1"' in html
+
+    # 记录规划内疫苗
+    r = client.post(
+        "/records/vaccine",
+        data={"csrf_token": token, "item_id": "hepb1", "date": birth, "site": "市妇幼", "note": "", "record_by": "爸爸", "next": "/health?view=vax"},
+        follow_redirects=True,
+    )
+    html = r.get_data(as_text=True)
+    assert "已记录 · 乙肝疫苗 第 1 剂" in html and "已接种 1 / 22 剂" in html
+
+    # 大地图：宝宝 6 月龄时乙肝第 3 剂已经逾期（直接改出生日期到 7 个月前）
+    old_birth = (datetime.now(SH).date() - timedelta(days=210)).isoformat()
+    client.post("/settings/birth-date", data={"csrf_token": token, "birth_date": old_birth})
+    html = client.get("/health?view=vax").get_data(as_text=True)
+    assert "逾期" in html
+    db = db_of(app)
+    rec = db.execute("SELECT * FROM vaccine_records WHERE item_id = 'hepb1'").fetchone()
+    assert rec is not None
+    db.close()
+    # 同一剂再次提交 → 更新而不是新增
+    client.post("/records/vaccine", data={"csrf_token": token, "item_id": "hepb1", "date": old_birth, "site": "社区医院", "record_by": "妈妈"})
+    db = db_of(app)
+    assert db.execute("SELECT COUNT(*) AS n FROM vaccine_records WHERE item_id = 'hepb1'").fetchone()["n"] == 1
+    assert db.execute("SELECT site FROM vaccine_records WHERE item_id = 'hepb1'").fetchone()["site"] == "社区医院"
+    db.close()
+
+    # 自选疫苗：新增 / 编辑 / 删除
+    r = client.post(
+        "/records/vaccine",
+        data={"csrf_token": token, "name": "13 价肺炎疫苗", "dose_no": "2", "date": birth, "site": "", "note": "自费", "record_by": "爸爸", "next": "/health?view=vax"},
+        follow_redirects=True,
+    )
+    html = r.get_data(as_text=True)
+    assert "已记录 · 13 价肺炎疫苗 第 2 剂" in html
+    db = db_of(app)
+    rid = db.execute("SELECT id FROM vaccine_records WHERE item_id IS NULL").fetchone()["id"]
+    db.close()
+    r = client.post(
+        f"/records/vaccine/{rid}",
+        data={"csrf_token": token, "name": "13 价肺炎疫苗", "dose_no": "2", "date": birth, "site": "社区医院", "note": "自费", "record_by": "爸爸"},
+        follow_redirects=True,
+    )
+    assert "已更新接种记录" in r.get_data(as_text=True)
+    r = client.post(f"/records/vaccine/{rid}/delete", data={"csrf_token": token}, follow_redirects=True)
+    assert "已删除接种记录" in r.get_data(as_text=True)
+
+    # 清空出生日期
+    r = client.post("/settings/birth-date", data={"csrf_token": token, "action": "clear", "next": "/"}, follow_redirects=True)
+    html = r.get_data(as_text=True)
+    assert "已清空宝宝出生日期" in html and "设置宝宝出生日期" in html
+
+
+# ------------------------------------------------------------
+# 用药 + 提醒
+# ------------------------------------------------------------
+def test_med_record_and_reminder_actions_with_undo(client, app):
+    setup_and_login(client)
+    token = token_of(client)
+    r = client.post(
+        "/records/med",
+        data={
+            "csrf_token": token, "drug": "维生素D3滴剂", "dose": "1 滴", "time": local_now(), "note": "",
+            "reminder": "1", "interval_hours": "12", "record_by": "妈妈", "next": "/health?view=med",
+        },
+        follow_redirects=True,
+    )
+    html = r.get_data(as_text=True)
+    assert "已记录 · 维生素D3滴剂 1 滴" in html
+    db = db_of(app)
+    med = db.execute("SELECT * FROM med_logs").fetchone()
+    rem = db.execute("SELECT * FROM med_reminders").fetchone()
+    assert med["drug"] == "维生素D3滴剂" and med["record_by"] == "妈妈"
+    assert rem["interval_hours"] == 12 and rem["active"] == 1
+    rid = rem["id"]
+    med_id = med["id"]
+    prev_next = rem["next_at"]
+    db.close()
+
+    # 首页提醒条出现用药提醒 + 已服按钮
+    html = client.get("/").get_data(as_text=True)
+    assert "用药/补剂 · 维生素D3滴剂 1 滴" in html and "已服" in html
+
+    # 已服 → 生成一条记录 + 下次顺延
+    r = client.post(f"/records/med-reminders/{rid}/take", data={"csrf_token": token, "record_by": "爸爸", "next": "/"}, follow_redirects=True)
+    html = r.get_data(as_text=True)
+    assert "已服 · 维生素D3滴剂" in html
+    db = db_of(app)
+    assert db.execute("SELECT COUNT(*) AS n FROM med_logs").fetchone()["n"] == 2
+    assert db.execute("SELECT record_by FROM med_logs ORDER BY id DESC LIMIT 1").fetchone()["record_by"] == "爸爸"
+    new_next = db.execute("SELECT next_at FROM med_reminders WHERE id = ?", (rid,)).fetchone()["next_at"]
+    assert new_next > prev_next
+    db.close()
+    # 撤销已服 → 删除记录并恢复下次时间
+    client.post("/records/undo", data={"csrf_token": token})
+    db = db_of(app)
+    assert db.execute("SELECT COUNT(*) AS n FROM med_logs").fetchone()["n"] == 1
+    assert db.execute("SELECT next_at FROM med_reminders WHERE id = ?", (rid,)).fetchone()["next_at"] == prev_next
+    db.close()
+
+    # 跳过这次 → 只顺延，不生成记录；撤销恢复
+    client.post(f"/records/med-reminders/{rid}/skip", data={"csrf_token": token, "next": "/health?view=med"}, follow_redirects=True)
+    db = db_of(app)
+    skipped_next = db.execute("SELECT next_at FROM med_reminders WHERE id = ?", (rid,)).fetchone()["next_at"]
+    assert skipped_next > prev_next
+    assert db.execute("SELECT COUNT(*) AS n FROM med_logs").fetchone()["n"] == 1
+    db.close()
+    client.post("/records/undo", data={"csrf_token": token})
+    db = db_of(app)
+    assert db.execute("SELECT next_at FROM med_reminders WHERE id = ?", (rid,)).fetchone()["next_at"] == prev_next
+    db.close()
+
+    # 停止提醒 → active=0，首页提醒消失；撤销恢复
+    r = client.post(f"/records/med-reminders/{rid}/stop", data={"csrf_token": token, "next": "/health?view=med"}, follow_redirects=True)
+    assert "已停止提醒" in r.get_data(as_text=True)
+    assert "用药/补剂 · 维生素D3滴剂" not in client.get("/").get_data(as_text=True)
+    client.post("/records/undo", data={"csrf_token": token})
+    db = db_of(app)
+    assert db.execute("SELECT active FROM med_reminders WHERE id = ?", (rid,)).fetchone()["active"] == 1
+    db.close()
+    html = client.get("/health?view=med").get_data(as_text=True)
+    assert "每 12 小时提醒" in html and "维生素D3滴剂" in html
+
+    # 删除用药记录
+    r = client.post(f"/records/med/{med_id}/delete", data={"csrf_token": token}, follow_redirects=True)
+    assert "已删除用药/补剂记录" in r.get_data(as_text=True)
+
+
+# ------------------------------------------------------------
+# 导出
+# ------------------------------------------------------------
+def test_exports_include_m2_records(client, app):
+    setup_and_login(client)
+    token = token_of(client)
+    client.post("/records/feed", data={"csrf_token": token, "type": "formula", "amount_ml": "100", "time": local_now(), "record_by": "爸爸"})
+    client.post("/records/diaper", data={"csrf_token": token, "kind": "piss", "time": local_now(), "record_by": "妈妈"})
+
+    data = json.loads(client.get("/export.json").get_data(as_text=True))
+    assert data["version"] == 2
+    assert len(data["feed_logs"]) == 1 and len(data["diaper_logs"]) == 1
+    for key in ("sleep_sessions", "growth_logs", "vaccine_records", "med_logs", "med_reminders", "baby"):
+        assert key in data
+    assert "passcode_hash" not in json.dumps(data, ensure_ascii=False)
+
+    r = client.get("/export/records.csv")
+    assert r.status_code == 200
+    text = r.get_data(as_text=True)
+    assert text.startswith("\ufeff")
+    assert "喂奶" in text and "奶粉 100 ml" in text and "排泄" in text

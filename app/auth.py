@@ -42,6 +42,7 @@ def login():
         return redirect(url_for("auth.setup"))
 
     error = None
+    error_field = None
     if request.method == "POST":
         passcode = request.form.get("passcode", "").strip()
         stored = get_setting("passcode_hash", "") or ""
@@ -51,7 +52,8 @@ def login():
         # 登录失败稍作延迟，降低在线爆破速度
         time.sleep(0.3)
         error = "口令不对，再试一次。忘记的话问家里设口令的人。"
-    return render_template("login.html", mode="login", error=error)
+        error_field = "passInput"
+    return render_template("login.html", mode="login", error=error, error_field=error_field)
 
 
 @bp.route("/setup", methods=["GET", "POST"])
@@ -61,13 +63,16 @@ def setup():
         return redirect(url_for("auth.login"))
 
     error = None
+    error_field = None
     if request.method == "POST":
         passcode = request.form.get("passcode", "").strip()
         confirm = request.form.get("confirm", "").strip()
         if len(passcode) < MIN_PASSCODE_LEN:
             error = f"口令至少 {MIN_PASSCODE_LEN} 位。"
+            error_field = "passInput"
         elif passcode != confirm:
             error = "两次输入的口令不一致。"
+            error_field = "confirmInput"
         else:
             # 口令只存哈希；数据库文件在宿主机 data/ 目录（gitignore）
             set_setting("passcode_hash", generate_password_hash(passcode))
@@ -75,7 +80,7 @@ def setup():
             _mark_logged_in()
             flash("家庭口令已设置，欢迎使用。", "ok")
             return _redirect_after_login()
-    return render_template("login.html", mode="setup", error=error)
+    return render_template("login.html", mode="setup", error=error, error_field=error_field)
 
 
 @bp.route("/logout", methods=["POST"])

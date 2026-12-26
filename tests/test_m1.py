@@ -110,22 +110,43 @@ def test_seed_import_and_item_crud(app, client):
     lists = db.execute("SELECT id, name, is_seed FROM lists ORDER BY sort").fetchall()
     assert [l["name"] for l in lists] == ["待产物资清单", "产后爸爸必做", "自定义"]
     counts = [db.execute("SELECT COUNT(*) AS n FROM list_items WHERE list_id = ?", (l["id"],)).fetchone()["n"] for l in lists]
-    assert counts == [20, 11, 0]
+    assert counts == [25, 11, 0]
     # 再次导入不会重复创建
     r = client.post("/lists/seed-import", data={"csrf_token": token}, follow_redirects=True)
     assert "已经导入过" in r.get_data(as_text=True)
     assert db.execute("SELECT COUNT(*) AS n FROM lists").fetchone()["n"] == 3
 
     list_id = lists[0]["id"]
-    # 添加条目
-    r = client.post(f"/lists/{list_id}/items", data={"csrf_token": token, "title": "测试条目录", "qty": "×2", "note": "备注"}, follow_redirects=True)
+    # 添加条目（带分组、品牌型号、数量、单位、单价）
+    r = client.post(
+        f"/lists/{list_id}/items",
+        data={"csrf_token": token, "title": "测试条目录", "category": "孕妈", "brand": "好孩子",
+              "qty": "2", "unit": "包", "price": "12.5", "note": "备注"},
+        follow_redirects=True,
+    )
     assert "测试条目录" in r.get_data(as_text=True)
     item = db.execute("SELECT * FROM list_items WHERE title = ?", ("测试条目录",)).fetchone()
-    assert item["quantity"] == "×2" and item["note"] == "备注"
+    assert item["category"] == "孕妈" and item["brand"] == "好孩子"
+    assert item["qty"] == 2 and item["unit"] == "包" and item["price_cents"] == 1250 and item["note"] == "备注"
+    assert "¥25" in r.get_data(as_text=True)  # 小计 = 12.5 × 2
 
     # 编辑条目
-    r = client.post(f"/items/{item['id']}", data={"csrf_token": token, "title": "改过的名称", "qty": "×3", "note": ""}, follow_redirects=True)
+    r = client.post(
+        f"/items/{item['id']}",
+        data={"csrf_token": token, "title": "改过的名称", "category": "家里", "brand": "",
+              "qty": "3", "unit": "个", "price": "10", "note": ""},
+        follow_redirects=True,
+    )
     assert "改过的名称" in r.get_data(as_text=True)
+    item = db.execute("SELECT * FROM list_items WHERE id = ?", (item["id"],)).fetchone()
+    assert item["category"] == "家里" and item["qty"] == 3 and item["price_cents"] == 1000
+
+    # 非法单价 / 非法分组会被拒绝
+    r = client.post(f"/items/{item['id']}", data={"csrf_token": token, "title": "x", "price": "abc"}, follow_redirects=True)
+    assert "单价要填数字" in r.get_data(as_text=True)
+    r = client.post(f"/items/{item['id']}", data={"csrf_token": token, "title": "x", "category": "乱写"}, follow_redirects=True)
+    assert "分组只能选" in r.get_data(as_text=True)
+    assert db.execute("SELECT title FROM list_items WHERE id = ?", (item["id"],)).fetchone()["title"] == "改过的名称"
     # 删除条目（二次确认在前端，后端只认真实 POST）
     r = client.post(f"/items/{item['id']}/delete", data={"csrf_token": token}, follow_redirects=True)
     assert "已删除条目" in r.get_data(as_text=True)
@@ -155,7 +176,7 @@ def test_toggle_item_api_sets_checked_by_and_time(app, client):
     r = client.post(f"/api/items/{item['id']}/toggle", json={"checked": True, "by": "妈妈"}, headers={"X-CSRF-Token": token})
     data = r.get_json()
     assert r.status_code == 200 and data["checked"] is True and data["checked_by"] == "妈妈"
-    assert data["done"] == 1 and data["total"] == 20 and data["checked_at_text"]
+    assert data["done"] == 1 and data["total"] == 25 and data["checked_at_text"]
     row = db.execute("SELECT checked_at, checked_by FROM list_items WHERE id = ?", (item["id"],)).fetchone()
     assert row["checked_by"] == "妈妈" and row["checked_at"]
 
@@ -245,7 +266,7 @@ def test_delete_list_and_cascade_restore_seed_import(app, client):
     r = client.post("/lists/seed-import", data={"csrf_token": token}, follow_redirects=True)
     assert "已导入三份种子清单" in r.get_data(as_text=True)
     assert db.execute("SELECT COUNT(*) AS n FROM lists").fetchone()["n"] == 3
-    assert db.execute("SELECT COUNT(*) AS n FROM list_items").fetchone()["n"] == 31
+    assert db.execute("SELECT COUNT(*) AS n FROM list_items").fetchone()["n"] == 36
     db.close()
 
 
@@ -260,7 +281,8 @@ def test_exports_exclude_secret_and_include_lists(app, client):
     data = json.loads(r.get_data(as_text=True))
     assert data["app"] == "喂养本"
     assert [l["name"] for l in data["lists"]] == ["待产物资清单", "产后爸爸必做", "自定义"]
-    assert len(data["lists"][0]["items"]) == 20
+    assert len(data["lists"][0]["items"]) == 25
+    assert data["lists"][0]["items"][0]["category"] == "产房"
     raw = json.dumps(data, ensure_ascii=False)
     assert "passcode_hash" not in raw and "secret_key" not in raw
 
@@ -268,7 +290,7 @@ def test_exports_exclude_secret_and_include_lists(app, client):
     assert r.status_code == 200
     text = r.get_data(as_text=True)
     assert text.startswith("\ufeff")
-    assert "清单,条目,数量,备注,是否勾选,勾选人,勾选时间" in text
+    assert "清单,分组,条目,品牌型号,数量,单位,单价(元),金额(元),备注,是否勾选,勾选人,勾选时间" in text
     assert "证件袋（身份证 / 医保卡 / 产检本）" in text
 
 
