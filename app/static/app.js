@@ -7,21 +7,39 @@
 (function () {
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
-  const body = document.body;
-  const CSRF = body.dataset.csrf || '';
 
-  /* ---------------- 本地存储 ---------------- */
-  const safeGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-  const safeSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* 隐私模式忽略 */ } };
-
-  /* ---------------- Toast ---------------- */
-  const toastEl = $('#toast');
-  const toastMsg = $('#toastMsg');
-  const toastAct = $('#toastAct');
+  // 局部导航会替换 body，这里只保存跨页面状态；具体元素与事件在 initApp 中重新绑定。
+  let body = document.body;
+  let CSRF = body.dataset.csrf || '';
+  let toastEl = null;
+  let toastMsg = null;
+  let toastAct = null;
   let toastTimer = null;
   let toastAction = null;
-  function hideToast() { if (toastEl) toastEl.classList.remove('show'); }
+  let lastToast = null;
+  let cleanupApp = null;
+  let appAbort = null;
+  let navAbort = null;
+  let navSeq = 0;
+  const pageCache = new Map();
+  const scrollPositions = new Map();
+  const PAGE_CACHE_MS = 60 * 1000;
+
+  /* ---------------- 局部导航 ---------------- */
+  function navProgress(show) {
+    let el = $('#navProgress');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'navProgress';
+      el.className = 'nav-progress';
+      document.body.appendChild(el);
+    }
+    el.classList.toggle('show', !!show);
+  }
+
+  function hideToast() { if (toastEl) toastEl.classList.remove('show'); lastToast = null; }
   function showToast(msg, opts = {}) {
+    lastToast = { msg, opts };
     if (!toastEl) return;
     toastMsg.textContent = msg;
     if (opts.act) {
@@ -34,8 +52,114 @@
     }
     toastEl.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(hideToast, opts.duration || 5000);
+    toastTimer = setTimeout(hideToast, opts.duration || 3000);
   }
+
+  function applyPage(html, url, push) {
+    const parsed = new DOMParser().parseFromString(html, 'text/html');
+    const previousToast = lastToast;
+    const oldBody = document.body;
+    const oldScroll = window.scrollY;
+    if (oldBody && oldBody.dataset.page) scrollPositions.set(location.pathname + location.search, oldScroll);
+    document.body.replaceWith(parsed.body);
+    document.title = parsed.title || '喂养本';
+    body = document.body;
+    CSRF = body.dataset.csrf || '';
+    if (push) {
+      history.pushState({ feeding: true }, '', url.pathname + url.search);
+      window.scrollTo(0, 0);
+    } else {
+      const y = scrollPositions.get(url.pathname + url.search) || 0;
+      window.scrollTo(0, y);
+    }
+    initApp();
+    // body 被替换后 toast 节点也没了；若新页面没有自己的 flash 提示，则恢复刚才的反馈。
+    if (previousToast && lastToast === previousToast) showToast(previousToast.msg, previousToast.opts);
+  }
+
+  function cacheablePage(html, url) {
+    if (url.pathname === '/login' || url.pathname === '/setup' || url.searchParams.has('open')) return false;
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    return !doc.querySelector('#flashHolder, .field-error-data');
+  }
+
+  async function fetchPage(url, signal) {
+    const res = await fetch(url.pathname + url.search, {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: { 'X-Requested-With': 'fetch', 'Accept': 'text/html' },
+      signal,
+    });
+    if (res.status === 401) throw new Error('登录已过期，请重新进入');
+    if (res.redirected && new URL(res.url, location.origin).pathname === '/login') {
+      location.href = '/login';
+      throw new Error('登录已过期，请重新进入');
+    }
+    const html = await res.text();
+    if (!res.ok) throw new Error('页面加载失败，请再点一次');
+    return html;
+  }
+
+  async function navigate(input, options = {}) {
+    const url = new URL(input, location.origin);
+    if (url.origin !== location.origin) { location.href = url.href; return; }
+    const push = options.push !== false;
+    const force = options.force === true;
+    const key = url.pathname + url.search;
+    const cached = pageCache.get(key);
+    const seq = ++navSeq;
+    if (navAbort) navAbort.abort();
+    const controller = new AbortController();
+    navAbort = controller;
+
+    if (!force && cached && Date.now() - cached.time < PAGE_CACHE_MS) {
+      navProgress(false);
+      applyPage(cached.html, url, push);
+      // 先展示缓存，后台 quietly 更新；用户马上再切走时由 seq/abort 防止旧响应覆盖。
+      try {
+        const html = await fetchPage(url, controller.signal);
+        if (seq !== navSeq || !cacheablePage(html, url)) return;
+        pageCache.set(key, { html, time: Date.now() });
+      } catch (e) { /* 后台刷新失败保留下一次重试 */ }
+      return;
+    }
+
+    navProgress(true);
+    try {
+      const html = await fetchPage(url, controller.signal);
+      if (seq !== navSeq) return;
+      if (cacheablePage(html, url)) pageCache.set(key, { html, time: Date.now() });
+      navProgress(false);
+      applyPage(html, url, push);
+    } catch (err) {
+      if (err.name === 'AbortError' || seq !== navSeq) return;
+      navProgress(false);
+      showToast(err.message || '网络不太稳，请再点一次');
+    }
+  }
+
+  function isPartialLink(a) {
+    return !!(a && a.matches('.tabbar a, #healthSeg a, #chartSeg a, .lchip[data-list-id], .hist-bar a, .rem-main'));
+  }
+
+  function initApp() {
+    if (cleanupApp) cleanupApp();
+    if (appAbort) appAbort.abort();
+    appAbort = new AbortController();
+    const signal = appAbort.signal;
+    const timers = new Set();
+    if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+    body = document.body;
+    CSRF = body.dataset.csrf || '';
+    toastEl = $('#toast');
+    toastMsg = $('#toastMsg');
+    toastAct = $('#toastAct');
+
+  /* ---------------- 本地存储 ---------------- */
+  const safeGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const safeSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* 隐私模式忽略 */ } };
+
+  /* ---------------- Toast ---------------- */
   if (toastAct) {
     toastAct.addEventListener('click', () => {
       if (toastAction) toastAction();
@@ -48,7 +172,7 @@
   if (flashHolder && flashHolder.dataset.msg) {
     if (undoData) {
       showToast(flashHolder.dataset.msg, {
-        duration: 7000,
+        duration: 4500,
         act: '撤销',
         onAct: async () => {
           try {
@@ -62,13 +186,12 @@
         },
       });
     } else {
-      showToast(flashHolder.dataset.msg, { duration: 4500 });
+      showToast(flashHolder.dataset.msg, { duration: 3000 });
     }
   }
 
   /* ---------------- 主题（跟随系统 / 浅色 / 深夜） ---------------- */
   const THEME_KEY = 'feeding-theme';
-  const themeMeta = $('#themeColorMeta');
   const mqDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : { matches: false };
   function currentPref() {
     const p = safeGet(THEME_KEY) || 'auto';
@@ -78,6 +201,7 @@
     const pref = currentPref();
     const dark = pref === 'dark' || (pref === 'auto' && mqDark.matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    const themeMeta = $('#themeColorMeta');
     if (themeMeta) themeMeta.setAttribute('content', dark ? '#1C1511' : '#FBF3E4');
     $$('#themeSeg button').forEach((b) => {
       const on = b.dataset.pref === pref;
@@ -90,7 +214,7 @@
     applyTheme();
   }
   $$('#themeSeg button').forEach((b) => b.addEventListener('click', () => setThemePref(b.dataset.pref)));
-  if (mqDark.addEventListener) mqDark.addEventListener('change', () => { if (currentPref() === 'auto') applyTheme(); });
+  if (mqDark.addEventListener) mqDark.addEventListener('change', () => { if (currentPref() === 'auto') applyTheme(); }, { signal });
   applyTheme();
 
   /* ---------------- 记录人选择（本机记住上次选择） ---------------- */
@@ -162,10 +286,12 @@
   });
 
   /* ---------------- 输入法避让 ----------------
-     手机打字时，让居中输入弹窗落在「键盘上方真正看得见的那块区域」中间：
-     * 浏览器会缩可视视口（visualViewport / 布局视口）→ 用实测的 [上沿, 下沿] 居中并限高；
-     * 少数内核完全不报键盘高度 → 退化为按窗口高度约 60% 估算上方可用区；
-     * 键盘收起（视口恢复整屏）→ 自动去掉 .kb 回到整屏居中，即使输入框仍带着焦点。
+     手机打字时，让带输入框的弹层落在「键盘上方真正看得见的那块区域」内：
+     * 居中卡片（dialog.card）：在可见区中间并限高；
+     * 底部弹层（dialog.sheet）：底边抬到键盘上沿、限高在可见区，内部滚动；
+     * 浏览器会缩可视视口（visualViewport / 布局视口）→ 用实测的 [上沿, 下沿] 计算；
+     * 少数内核完全不报键盘高度 → 退化为按窗口高度估算上方可用区；
+     * 键盘收起（视口恢复整屏）→ 自动去掉 .kb 恢复默认布局，即使输入框仍带着焦点。
      桌面（精确指针）不处理。 */
   const COARSE_POINTER = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   const EDITABLE_SEL = 'input:not([type="hidden"]),textarea,select';
@@ -198,7 +324,7 @@
     try {
       vk.overlaysContent = true;
       vkActive = vk.overlaysContent === true;
-      if (vkActive && vk.addEventListener) vk.addEventListener('geometrychange', () => { evCount.vkG += 1; syncViewport(); });
+      if (vkActive && vk.addEventListener) vk.addEventListener('geometrychange', () => { evCount.vkG += 1; syncViewport(); }, { signal });
     } catch (e) { vkActive = false; }
   }
 
@@ -249,7 +375,7 @@
 
   function renderKbDebug(info) {
     if (!kbDebugOn) return;
-    const dlg = $('dialog.card[open]');
+    const dlg = $('dialog.card[open], dialog.sheet[open]');
     if (!dlg) return;
     let el = $('.kb-debug', dlg);
     if (!el) {
@@ -262,7 +388,7 @@
     el.textContent = [
       `dm=${dm} coarse=${COARSE_POINTER ? 1 : 0} ih=${info.innerH} ihMax=${maxViewH} vv=${Math.round(info.vvH)}/t${Math.round(info.vvTop)} vvcov=${Math.round(info.vvCovered)} lay=${Math.round(info.layoutShrunk)}`,
       `vk=${vk ? 1 : 0} vkAct=${vkActive ? 1 : 0} vkH=${info.vkH} kkVk=${info.kbVk ? 1 : 0} kbVv=${info.kbVv ? 1 : 0} kbLay=${info.kbLayout ? 1 : 0} kbKnown=${kbKnown ? 1 : 0}`,
-      `cls="${dlg.className}" top=${document.documentElement.style.getPropertyValue('--card-top') || '-'} maxH=${document.documentElement.style.getPropertyValue('--card-max-h') || '-'} safeTop=${Math.round(safeTop)}`,
+      `cls="${dlg.className}" top=${document.documentElement.style.getPropertyValue('--card-top') || '-'} maxH=${document.documentElement.style.getPropertyValue('--card-max-h') || '-'} sheetB=${document.documentElement.style.getPropertyValue('--sheet-bottom') || '-'} sheetMaxH=${document.documentElement.style.getPropertyValue('--sheet-max-h') || '-'} safeTop=${Math.round(safeTop)}`,
       `ev: winR=${evCount.winR} vvR=${evCount.vvR} vvS=${evCount.vvS} vkG=${evCount.vkG} in=${evCount.inC} out=${evCount.outC} poll=${evCount.poll}`,
       `ev2: kd=${evCount.kd} comp=${evCount.comp} sel=${evCount.sel} wblur=${evCount.wblur} touch=${evCount.touch} kbi=${vkCssHeight()}`,
       `ua=${(navigator.userAgent || '').slice(0, 110)}`,
@@ -275,29 +401,72 @@
     rootStyle.setProperty('--vv-h', `${Math.round(info.vvH)}px`);
     rootStyle.setProperty('--vv-cy', `${Math.round(info.vvTop + info.vvH / 2)}px`);
     renderKbDebug(info);
-    const typing = $$('dialog.card.typing[open]');
-    if (!typing.length) return;
+    const typingCards = $$('dialog.card.typing[open]');
+    const typingSheets = $$('dialog.sheet.typing[open]');
+    if (!typingCards.length && !typingSheets.length) {
+      rootStyle.removeProperty('--sheet-bottom');
+      rootStyle.removeProperty('--sheet-max-h');
+      return;
+    }
     // 已知会上报键盘的浏览器：以键盘实际在不在为准；完全不报的：打字期间沿用估算
     const kbOn = info.kbVisible || !kbKnown;
     if (!kbOn) {
-      typing.forEach((dlg) => { if (dlg.classList.contains('kb')) dlg.classList.remove('kb'); });
+      typingCards.concat(typingSheets).forEach((dlg) => { if (dlg.classList.contains('kb')) dlg.classList.remove('kb'); });
+      rootStyle.removeProperty('--sheet-bottom');
+      rootStyle.removeProperty('--sheet-max-h');
       return;
     }
     const top = Math.max(info.visTop, safeTop);
     const bottom = Math.max(top + 160, info.visBottom);
-    rootStyle.setProperty('--card-top', `${Math.round((top + bottom) / 2)}px`);
-    rootStyle.setProperty('--card-max-h', `${Math.max(150, Math.round(bottom - top - 20))}px`);
-    typing.forEach((dlg) => { if (!dlg.classList.contains('kb')) dlg.classList.add('kb'); });
+    if (typingCards.length) {
+      rootStyle.setProperty('--card-top', `${Math.round((top + bottom) / 2)}px`);
+      rootStyle.setProperty('--card-max-h', `${Math.max(150, Math.round(bottom - top - 20))}px`);
+    }
+    if (typingSheets.length) {
+      // 布局视口缩小的内核 bottom=0 已自动贴键盘；覆盖式键盘则按被遮挡高度抬起弹层
+      const sheetBottom = `${Math.max(0, Math.round(info.innerH - bottom))}px`;
+      const sheetMaxH = `${Math.max(160, Math.round(bottom - top - 8))}px`;
+      const changed = rootStyle.getPropertyValue('--sheet-bottom') !== sheetBottom
+        || rootStyle.getPropertyValue('--sheet-max-h') !== sheetMaxH;
+      rootStyle.setProperty('--sheet-bottom', sheetBottom);
+      rootStyle.setProperty('--sheet-max-h', sheetMaxH);
+      // 键盘弹出或高度变化后（过渡结束），重新把聚焦输入框滚到可见区偏上，保证下方按钮露出
+      if (changed) {
+        clearTimeout(sheetRevealTimer);
+        sheetRevealTimer = setTimeout(() => {
+          const active = document.activeElement;
+          const dlg = active && active.closest && active.closest('dialog.sheet.typing[open]');
+          if (dlg) revealSheetInput(dlg, active);
+        }, 240);
+      }
+    }
+    typingCards.concat(typingSheets).forEach((dlg) => { if (!dlg.classList.contains('kb')) dlg.classList.add('kb'); });
+  }
+
+  /* 底部弹层内部滚动：只做最小滚动，把被遮住的输入框刚好露出来。
+     不把输入框强行滚到上方，避免顶部的母乳/奶粉切换等选项被滚出视野。 */
+  function revealSheetInput(dlg, el) {
+    const maxScroll = dlg.scrollHeight - dlg.clientHeight;
+    if (maxScroll <= 0) return;
+    const dr = dlg.getBoundingClientRect();
+    const er = el.getBoundingClientRect();
+    const pad = 8;
+    let delta = 0;
+    if (er.bottom > dr.bottom - pad) delta = er.bottom - (dr.bottom - pad);
+    else if (er.top < dr.top + pad) delta = er.top - (dr.top + pad);
+    if (!delta) return;
+    dlg.scrollTop = Math.max(0, Math.min(maxScroll, dlg.scrollTop + delta));
   }
 
   /* 部分手机浏览器键盘弹出/收起时不派发 resize 事件，或输入框保持焦点时收起键盘。
-     打字期间每 250ms 主动读一次可视视口：键盘收起（视口恢复）立即去掉 .kb 回到整屏居中。 */
+     打字期间每 250ms 主动读一次可视视口：键盘收起（视口恢复）立即去掉 .kb 恢复默认布局。 */
   let kbPoll = null;
+  let sheetRevealTimer = null;
   function startKeyboardWatch() {
     if (kbPoll) return;
     kbPoll = setInterval(() => {
       evCount.poll += 1;
-      if (!$$('dialog.card.typing[open]').length) {
+      if (!$$('dialog.typing[open]').length) {
         stopKeyboardWatch();
         syncViewport();
         return;
@@ -311,39 +480,40 @@
     kbPoll = null;
   }
   syncViewport();
-  window.addEventListener('resize', () => { evCount.winR += 1; syncViewport(); });
+  window.addEventListener('resize', () => { evCount.winR += 1; syncViewport(); }, { signal });
   window.addEventListener('orientationchange', () => setTimeout(() => {
     safeTop = readSafeTop();
     syncViewport();
-  }, 200));
+  }, 200), { signal });
   if (window.visualViewport) {
-    window.visualViewport.addEventListener('resize', () => { evCount.vvR += 1; syncViewport(); });
-    window.visualViewport.addEventListener('scroll', () => { evCount.vvS += 1; syncViewport(); });
+    window.visualViewport.addEventListener('resize', () => { evCount.vvR += 1; syncViewport(); }, { signal });
+    window.visualViewport.addEventListener('scroll', () => { evCount.vvS += 1; syncViewport(); }, { signal });
   }
 
-  document.addEventListener('keydown', () => { evCount.kd += 1; }, true);
-  document.addEventListener('compositionstart', () => { evCount.comp += 1; });
-  document.addEventListener('compositionend', () => { evCount.comp += 1; });
-  document.addEventListener('selectionchange', () => { evCount.sel += 1; });
-  window.addEventListener('blur', () => { evCount.wblur += 1; });
-  document.addEventListener('touchstart', () => { evCount.touch += 1; }, { passive: true });
+  document.addEventListener('keydown', () => { evCount.kd += 1; }, { capture: true, signal });
+  document.addEventListener('compositionstart', () => { evCount.comp += 1; }, { signal });
+  document.addEventListener('compositionend', () => { evCount.comp += 1; }, { signal });
+  document.addEventListener('selectionchange', () => { evCount.sel += 1; }, { signal });
+  window.addEventListener('blur', () => { evCount.wblur += 1; }, { signal });
+  document.addEventListener('touchstart', () => { evCount.touch += 1; }, { passive: true, signal });
 
   document.addEventListener('focusin', (e) => {
     evCount.inC += 1;
     const el = e.target;
     if (!COARSE_POINTER || !el || !el.matches || !el.matches(EDITABLE_SEL)) return;
-    const dlg = el.closest && el.closest('dialog.card');
+    const dlg = el.closest && el.closest('dialog.card, dialog.sheet');
     if (!dlg) return;
     dlg.classList.add('typing');
     startKeyboardWatch();
     syncViewport();
     // 输入法弹出有动画：结束后再对齐几次，并把当前输入框滚进可视区
     [140, 320, 520].forEach((ms) => setTimeout(() => {
-      if (!dlg.open) return;
+      if (!dlg.open || document.activeElement !== el) return;
       syncViewport();
-      if (document.activeElement === el) el.scrollIntoView({ block: 'nearest' });
+      if (dlg.matches('dialog.sheet')) revealSheetInput(dlg, el);
+      else el.scrollIntoView({ block: 'nearest' });
     }, ms));
-  });
+  }, { signal });
   document.addEventListener('focusout', () => {
     evCount.outC += 1;
     // 稍等：可能只是在同一弹窗的两个输入框之间切换（键盘不收起）
@@ -351,7 +521,7 @@
       let changed = false;
       const active = document.activeElement;
       const editable = !!(active && active.matches && active.matches(EDITABLE_SEL));
-      $$('dialog.card.typing').forEach((dlg) => {
+      $$('dialog.typing').forEach((dlg) => {
         if (dlg.open && editable && dlg.contains(active)) return;
         dlg.classList.remove('typing');
         dlg.classList.remove('kb');
@@ -362,7 +532,7 @@
         syncViewport();
       }
     }, 140);
-  });
+  }, { signal });
 
   const caregiverDialog = $('#caregiverDialog');
   const settingsDialog = $('#settingsDialog');
@@ -686,6 +856,7 @@
         updateProgress(data.done, data.total);
         updateTotals(data);
         updateGroupHead(data.group);
+        pageCache.clear();
       } catch (err) {
         showToast(err.message || '网络不太稳，再点一次');
       } finally {
@@ -706,7 +877,7 @@
     if (t.closest('input,textarea,select,button,label,a,pre')) return;
     const active = document.activeElement;
     if (active && active.matches && active.matches(EDITABLE_SEL)) active.blur();
-  });
+  }, { signal });
   // 诊断开关：2 秒内连点弹窗标题 6 下（PWA 无地址栏时用）
   let dbgTaps = 0;
   let dbgTapTimer = null;
@@ -722,7 +893,16 @@
       if (!kbDebugOn) $$('.kb-debug').forEach((n) => n.remove());
       syncViewport();
     }
-  });
+  }, { signal });
+
+  document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = e.target.closest && e.target.closest('a');
+    if (!isPartialLink(a) || a.target || a.hasAttribute('download')) return;
+    e.preventDefault();
+    navigate(a.href);
+  }, { signal });
+  window.addEventListener('popstate', () => navigate(location.href, { push: false }), { signal });
 
   /* ---------------- 表单校验：用页面内提示替代浏览器原生气泡 ---------------- */
   function fieldLabel(input) {
@@ -824,6 +1004,103 @@
   }
   $$('form').forEach(attachFormValidation);
 
+  /* ---------------- 异步表单：POST 一次拿 JSON 结果，再局部刷新目标页 ---------------- */
+  function isAjaxForm(form) {
+    return !!form.matches('form[data-need-by], form[data-ajax], #itemForm, #newListDialog form, #deleteItemForm, #deleteListDialog form, #addCaregiverDialog form, #cgList form, #passForm, #birthdayForm, #confirmDeleteForm');
+  }
+  function setFormPending(form, pending) {
+    form.classList.toggle('is-submitting', pending);
+    form.setAttribute('aria-busy', String(pending));
+    $$('button[type="submit"], input[type="submit"]', form).forEach((btn) => {
+      const simple = !btn.querySelector('svg, span');
+      if (pending) {
+        if (simple) btn.dataset.oldText = btn.textContent;
+        btn.disabled = true;
+        if (simple) btn.textContent = '保存中…';
+      } else {
+        if (btn.dataset.oldText !== undefined) {
+          btn.textContent = btn.dataset.oldText;
+          delete btn.dataset.oldText;
+        }
+        btn.disabled = false;
+      }
+    });
+  }
+  function showAjaxFieldErrors(errors) {
+    (errors || []).forEach((item) => {
+      const dlg = item.dialog ? document.getElementById(item.dialog) : null;
+      const input = dlg && item.field ? dlg.querySelector(`#${item.field}`) : null;
+      if (!dlg || !input) return;
+      if (item.value) input.value = item.value;
+      openDialog(dlg);
+      showFieldError(input, item.msg || '请检查这一项');
+      setTimeout(() => { if (dlg.open) input.focus(); }, 60);
+    });
+  }
+  async function submitAjaxForm(form, e) {
+    if (e.defaultPrevented || form.classList.contains('is-submitting')) return;
+    const url = new URL(form.action || location.href, location.origin);
+    if (url.origin !== location.origin) return;
+    e.preventDefault();
+    setFormPending(form, true);
+    const quickTime = form.querySelector('#quickDiaperTime');
+    if (quickTime && !quickTime.value) {
+      const now = new Date();
+      quickTime.value = `${ymd(now)}T${hhmm(now)}`;
+    }
+    const fd = new FormData(form);
+    if (e.submitter && e.submitter.name) fd.set(e.submitter.name, e.submitter.value);
+    const by = fd.get('record_by');
+    if (by === '') fd.set('record_by', currentCaregiver());
+    const token = form.querySelector('input[name="csrf_token"]')?.value || CSRF;
+    try {
+      const res = await fetch(url.pathname + url.search, {
+        method: 'POST',
+        body: fd,
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'fetch', 'X-CSRF-Token': token, 'Accept': 'application/json' },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        showAjaxFieldErrors(data.field_errors);
+        showToast(data.error || data.message || '没保存上，请检查后再试');
+        setFormPending(form, false);
+        return;
+      }
+      pageCache.clear();
+      const dlg = form.closest('dialog');
+      if (dlg) closeDialog(dlg);
+      if (data.message) {
+        const opts = { duration: data.undo ? 4500 : 3000 };
+        if (data.undo) {
+          opts.act = '撤销';
+          opts.onAct = async () => {
+            try {
+              await fetch('/records/undo', {
+                method: 'POST',
+                headers: { 'X-CSRF-Token': CSRF, 'X-Requested-With': 'fetch' },
+                credentials: 'same-origin',
+              });
+            } catch (err) { /* 下面仍会刷新，以服务端为准 */ }
+            pageCache.clear();
+            navigate(location.href, { force: true });
+          };
+        }
+        showToast(data.message, opts);
+      }
+      const target = data.redirect || location.pathname + location.search;
+      if (target.startsWith('/login')) { location.href = target; return; }
+      await navigate(target, { force: true });
+    } catch (err) {
+      showToast(err.message || '网络不太稳，请再点一次');
+      setFormPending(form, false);
+    }
+  }
+  $$('form').forEach((form) => {
+    if (!isAjaxForm(form)) return;
+    form.addEventListener('submit', (e) => submitAjaxForm(form, e));
+  });
+
   // 服务端字段级校验错误（重定向后）：重新打开对应弹窗，把提示显示在对应输入框下方
   $$('.field-error-data').forEach((node) => {
     const d = node.dataset;
@@ -904,9 +1181,9 @@
         </div>
         <div class="wheel-wrap">
           <div class="wheel-band"></div>
-          <div class="wheel" data-wheel="h" aria-label="小时">${TP_HOURS.map((v) => `<div class="wheel-item">${v}</div>`).join('')}</div>
+          <div class="wheel" data-wheel="h" aria-label="小时"></div>
           <div class="wheel-colon">:</div>
-          <div class="wheel" data-wheel="m" aria-label="分钟">${TP_MINS.map((v) => `<div class="wheel-item">${v}</div>`).join('')}</div>
+          <div class="wheel" data-wheel="m" aria-label="分钟"></div>
         </div>
       </div>`;
   }
@@ -916,6 +1193,13 @@
     const panel = $(`[data-tp-panel="${key}"]`, row);
     const valEl = $(`[data-tp-val="${key}"]`, row);
     const wH = $('[data-wheel="h"]', panel), wM = $('[data-wheel="m"]', panel);
+    let wheelsReady = false;
+    const ensureWheels = () => {
+      if (wheelsReady) return;
+      wH.innerHTML = TP_HOURS.map((v) => `<div class="wheel-item">${v}</div>`).join('');
+      wM.innerHTML = TP_MINS.map((v) => `<div class="wheel-item">${v}</div>`).join('');
+      wheelsReady = true;
+    };
     let val = new Date(initial || new Date());
     val.setSeconds(0, 0);
     const mark = () => {
@@ -957,7 +1241,7 @@
       panel.hidden = !willShow;
       field.classList.toggle('open', willShow);
       field.setAttribute('aria-expanded', String(willShow));
-      if (willShow) { syncScroll(); panel.scrollIntoView({ block: 'nearest' }); }
+      if (willShow) { ensureWheels(); syncScroll(); panel.scrollIntoView({ block: 'nearest' }); }
     });
     $$('[data-tp-day] button', panel).forEach((b) => b.addEventListener('click', () => {
       const next = new Date(val);
@@ -1002,12 +1286,18 @@
     hidden.type = 'hidden';
     hidden.name = name;
     row.appendChild(hidden);
+    const hintEl = row.dataset.tpHint ? document.getElementById(row.dataset.tpHint) : null;
+    const syncHint = (d) => { if (hintEl) hintEl.hidden = !(d.getHours() < 6); };
     const now = new Date();
-    const ctrl = mountTimePicker(row, key, now, (d) => { hidden.value = `${ymd(d)}T${hhmm(d)}`; });
+    const ctrl = mountTimePicker(row, key, now, (d) => {
+      hidden.value = `${ymd(d)}T${hhmm(d)}`;
+      syncHint(d);
+    });
     hidden.value = `${ymd(now)}T${hhmm(now)}`;
+    syncHint(now);
     tpCtrls[key] = {
       get: () => ctrl.get(),
-      set: (d) => { ctrl.set(d); hidden.value = `${ymd(d)}T${hhmm(d)}`; },
+      set: (d) => { ctrl.set(d); hidden.value = `${ymd(d)}T${hhmm(d)}`; syncHint(d || new Date()); },
     };
   }
   $$('[data-tp-row]').forEach(wireTimeRow);
@@ -1149,13 +1439,24 @@
     const field = $(`[data-dp-field="${key}"]`, row);
     const panel = $(`[data-dp-panel="${key}"]`, row);
     const valEl = $(`[data-dp-val="${key}"]`, row);
-    panel.innerHTML = datePanelBody({ quick, done: true });
     let picker = null;
+    let current = parseYMD(row.dataset.initial || ymd(new Date()));
     const syncLabel = () => {
-      valEl.textContent = dpLabel(picker.getDate(), labelFull);
-      hidden.value = picker.getYMD();
+      valEl.textContent = dpLabel(current, labelFull);
+      hidden.value = ymd(current);
     };
-    picker = wireDatePanel(panel, parseYMD(row.dataset.initial || ymd(new Date())), { onChange: syncLabel, minYear: new Date().getFullYear() - 6, maxYear: new Date().getFullYear() });
+    const ensurePicker = () => {
+      if (picker) return picker;
+      panel.innerHTML = datePanelBody({ quick, done: true });
+      picker = wireDatePanel(panel, current, { onChange: (d) => { current = d; syncLabel(); }, minYear: new Date().getFullYear() - 6, maxYear: new Date().getFullYear() });
+      const done = $('[data-dp-done]', panel);
+      if (done) done.addEventListener('click', () => {
+        panel.hidden = true;
+        field.classList.remove('open');
+        field.setAttribute('aria-expanded', 'false');
+      });
+      return picker;
+    };
     syncLabel();
     field.addEventListener('click', () => {
       const willShow = panel.hidden;
@@ -1167,18 +1468,16 @@
       panel.hidden = !willShow;
       field.classList.toggle('open', willShow);
       field.setAttribute('aria-expanded', String(willShow));
-      if (willShow) { picker.sync(); panel.scrollIntoView({ block: 'nearest' }); }
-    });
-    const done = $('[data-dp-done]', panel);
-    if (done) done.addEventListener('click', () => {
-      panel.hidden = true;
-      field.classList.remove('open');
-      field.setAttribute('aria-expanded', 'false');
+      if (willShow) { ensurePicker().sync(); panel.scrollIntoView({ block: 'nearest' }); }
     });
     dpCtrls[key] = {
-      get: () => picker.getDate(),
-      getYMD: () => picker.getYMD(),
-      set: (d) => { picker.setDate(d); syncLabel(); },
+      get: () => new Date(current),
+      getYMD: () => ymd(current),
+      set: (d) => {
+        current = startOfDay(d || new Date());
+        if (picker) picker.setDate(current);
+        syncLabel();
+      },
     };
   }
   $$('[data-dp-row]').forEach(wireDateRow);
@@ -1199,7 +1498,7 @@
       if (btn._del) askDelete(btn._del.url, btn._del.label);
     });
   }
-  ['#feedDelBtn', '#sleepDelBtn', '#dpDelBtn', '#medDelBtn', '#growthDelBtn', '#vaxDelBtn'].forEach((sel) => bindDelBtn($(sel)));
+  ['#feedDelBtn', '#sleepDelBtn', '#dpDelBtn', '#medDelBtn', '#growthDelBtn', '#vaxDelBtn', '#tempDelBtn'].forEach((sel) => bindDelBtn($(sel)));
 
   /* ---------------- 喂奶弹层 ---------------- */
   const feedDialog = $('#feedDialog');
@@ -1208,16 +1507,30 @@
   const feedAmount = $('#feedAmount');
   let feedAmt = 90;
   let feedEditingId = null;
+  let feedMilkPid = '';
+  function feedMilkBlock() { return $('#feedMilkBlock'); }
+  function syncFeedMilk() {
+    const block = feedMilkBlock();
+    const inp = $('#feedMilkId');
+    if (!block || !inp) return;
+    const transition = feedForm && feedForm.dataset.milkTransition === '1';
+    const show = transition && feedType && feedType.value === 'formula';
+    block.hidden = !show;
+    inp.value = show ? (feedMilkPid || '') : '';
+    $$('#feedMilkRow .pill').forEach((p) => p.classList.toggle('on', show && String(p.dataset.milkId) === String(feedMilkPid)));
+  }
   function setFeedType(v) {
     if (!feedType) return;
     feedType.value = v;
     $$('#feedSeg button').forEach((b) => b.classList.toggle('on', b.dataset.val === v));
+    syncFeedMilk();
   }
   function refreshFeed() {
     feedAmt = Math.max(10, Math.min(400, feedAmt));
     $('#feedAmountNum').textContent = feedAmt;
     feedAmount.value = feedAmt;
     $$('#feedQuick .pill').forEach((p) => p.classList.toggle('on', Number(p.dataset.amt) === feedAmt));
+    syncFeedMilk();
     const save = $('#feedSave');
     if (save) save.textContent = `${feedEditingId ? '保存修改' : '保存'} · ${feedType.value === 'formula' ? '奶粉' : '母乳'} ${feedAmt} ml`;
   }
@@ -1228,6 +1541,7 @@
     try { prefs = Object.assign(prefs, JSON.parse(safeGet('feeding-feed-pref') || '{}') || {}); } catch (e) { /* 忽略损坏的偏好 */ }
     feedForm.action = rec ? `/records/feed/${rec.id}` : '/records/feed';
     $('#feedDialogTitle').textContent = rec ? '编辑喂奶' : '记录喂奶';
+    feedMilkPid = rec && rec.milk ? String(rec.milk) : (feedForm.dataset.defaultMilk || '');
     setFeedType(rec ? rec.type : (prefs.type === 'formula' ? 'formula' : 'breast_milk'));
     feedAmt = rec ? Number(rec.amount) : Number(prefs.amount) || 90;
     $('#feedNote').value = rec ? (rec.note || '') : '';
@@ -1247,6 +1561,7 @@
     $('#feedMinus').addEventListener('click', () => { feedAmt -= 10; refreshFeed(); });
     $('#feedPlus').addEventListener('click', () => { feedAmt += 10; refreshFeed(); });
     $$('#feedQuick .pill').forEach((p) => p.addEventListener('click', () => { feedAmt = Number(p.dataset.amt); refreshFeed(); }));
+    $$('#feedMilkRow .pill').forEach((p) => p.addEventListener('click', () => { feedMilkPid = p.dataset.milkId; syncFeedMilk(); }));
     feedForm.addEventListener('submit', () => {
       try { safeSet('feeding-feed-pref', JSON.stringify({ type: feedType.value, amount: feedAmt })); } catch (e) { /* 忽略 */ }
     });
@@ -1275,56 +1590,103 @@
     openDialog(sleepDialog);
   }
 
-  /* ---------------- 排泄弹层 ---------------- */
+  /* ---------------- 尿布弹层（2027-01-01 改版：湿 / 脏 / 混合 + 是否使用尿布 + 事件） ---------------- */
   const diaperDialog = $('#diaperDialog');
   const diaperForm = $('#diaperForm');
+  const DP_STATUS_LABEL = { wet: '小便 · 湿', dirty: '大便 · 脏', mixed: '小便+大便 · 混合' };
   let dpEditingId = null;
-  let dpSel = { amount: '', consistency: '', color: '' };
-  function setDpKind(k) {
-    const inp = $('#dpKind');
-    if (inp) inp.value = k;
-    $$('#dpSeg button').forEach((b) => b.classList.toggle('on', b.dataset.val === k));
-    const rows = $('#dpPoopRows');
-    if (rows) rows.style.display = k === 'piss' ? 'none' : '';
+  const dpDefaultSku = ($('#dpSku') && $('#dpSku').value) || '';
+  let dpState = { status: 'wet', color: 'normal', consistency: 'soft_strip', contents: [], events: [], used: true, skuId: dpDefaultSku };
+  function dpSync() {
+    const wet = dpState.status === 'wet';
+    const statusInp = $('#dpStatus');
+    if (statusInp) statusInp.value = dpState.status;
+    $$('#dpStatusSeg button').forEach((b) => b.classList.toggle('on', b.dataset.val === dpState.status));
+    // 颜色：湿用尿色 5 选，脏 / 混合用便色 10 选
+    const urine = $('#dpColorUrine'), stool = $('#dpColorStool');
+    if (urine) urine.hidden = !wet;
+    if (stool) stool.hidden = wet;
+    $$('#dpColorUrine .pill').forEach((p) => p.classList.toggle('on', wet && p.dataset.color === dpState.color));
+    $$('#dpColorStool .pill').forEach((p) => p.classList.toggle('on', !wet && p.dataset.color === dpState.color));
+    const colorInp = $('#dpColor');
+    if (colorInp) colorInp.value = dpState.color;
+    // 性状 / 内容物：只在脏 / 混合时显示
+    const stoolBlock = $('#dpStoolBlock');
+    if (stoolBlock) stoolBlock.hidden = wet;
+    $$('#dpConsistRow .pill').forEach((p) => p.classList.toggle('on', p.dataset.consistency === dpState.consistency));
+    $$('#dpContentsRow .pill').forEach((p) => p.classList.toggle('on', dpState.contents.includes(p.dataset.content)));
+    const consInp = $('#dpConsistency'), contInp = $('#dpContents');
+    if (consInp) consInp.value = wet ? '' : dpState.consistency;
+    if (contInp) contInp.value = wet ? '' : dpState.contents.join(',');
+    // 是否使用尿布：未使用时隐藏纸尿裤选择与事件，且不提交
+    $$('#dpUsedSeg button').forEach((b) => b.classList.toggle('on', (b.dataset.used === '1') === dpState.used));
+    const usedInp = $('#dpUsed');
+    if (usedInp) usedInp.value = dpState.used ? '1' : '0';
+    const skuBlock = $('#dpSkuBlock');
+    if (skuBlock) skuBlock.hidden = !dpState.used;
+    $$('#dpSkuRow .pill').forEach((p) => p.classList.toggle('on', dpState.used && String(p.dataset.skuId) === String(dpState.skuId)));
+    const skuInp = $('#dpSku');
+    if (skuInp) skuInp.value = dpState.used ? (dpState.skuId || '') : '';
+    const evBlock = $('#dpEventsBlock');
+    if (evBlock) evBlock.hidden = !dpState.used;
+    $$('#dpEventsRow .pill').forEach((p) => p.classList.toggle('on', dpState.used && dpState.events.includes(p.dataset.event)));
+    const evInp = $('#dpEvents');
+    if (evInp) evInp.value = dpState.used ? dpState.events.join(',') : '';
     const save = $('#dpSave');
-    if (save) save.textContent = `${dpEditingId ? '保存修改' : '保存'} · ${k === 'poop' ? '大便' : k === 'piss' ? '小便' : '都有'}`;
+    if (save) save.textContent = `${dpEditingId ? '保存修改' : '保存'} · ${DP_STATUS_LABEL[dpState.status]}`;
   }
-  function syncDpPills() {
-    [['amount', '#dpAmount'], ['consistency', '#dpConsistency'], ['color', '#dpColor']].forEach(([f, sel]) => {
-      const inp = $(sel);
-      if (inp) inp.value = dpSel[f] || '';
-      $$(`#dpOpts .pill[data-field="${f}"]`).forEach((p) => p.classList.toggle('on', p.dataset.val === dpSel[f]));
-    });
-  }
-  function openDiaperDialog(rec, kindPreset) {
+  function openDiaperDialog(rec, statusPreset) {
     if (!diaperDialog) return;
     dpEditingId = rec ? Number(rec.id) : null;
     diaperForm.action = rec ? `/records/diaper/${rec.id}` : '/records/diaper';
-    $('#diaperDialogTitle').textContent = rec ? '编辑排泄' : '记录排泄';
-    dpSel = {
-      amount: rec ? (rec.amount || '') : '',
-      consistency: rec ? (rec.consistency || '') : '',
-      color: rec ? (rec.color || '') : '',
+    $('#diaperDialogTitle').textContent = rec ? '编辑尿布' : '新增尿布';
+    const status = rec ? (rec.dstatus || 'wet') : (statusPreset || 'wet');
+    const wet = status === 'wet';
+    dpState = {
+      status,
+      color: rec ? (rec.dcolor || (wet ? 'normal' : 'golden')) : (wet ? 'normal' : 'golden'),
+      consistency: rec ? (rec.dconsistency || 'soft_strip') : 'soft_strip',
+      contents: rec && rec.dcontents ? String(rec.dcontents).split(',').filter(Boolean) : [],
+      events: rec && rec.devents ? String(rec.devents).split(',').filter(Boolean) : [],
+      used: rec ? rec.dused !== '0' : true,
+      skuId: rec && rec.dsku ? String(rec.dsku) : dpDefaultSku,
     };
-    setDpKind(rec ? rec.dkind : (kindPreset || 'poop'));
-    syncDpPills();
     $('#dpNote').value = rec ? (rec.note || '') : '';
     if (tpCtrls.dp) tpCtrls.dp.set(rec ? parseLocal(rec.time) : new Date());
     const del = $('#dpDelBtn');
     if (del) {
       del.hidden = !rec;
-      if (rec) del._del = { url: `/records/diaper/${rec.id}/delete`, label: '这条排泄记录' };
+      if (rec) del._del = { url: `/records/diaper/${rec.id}/delete`, label: '这条尿布记录' };
     }
+    dpSync();
     openDialog(diaperDialog);
   }
   if (diaperDialog) {
-    $$('#dpSeg button').forEach((b) => b.addEventListener('click', () => setDpKind(b.dataset.val)));
-    $$('#dpOpts .pill').forEach((p) => p.addEventListener('click', () => {
-      const f = p.dataset.field;
-      dpSel[f] = dpSel[f] === p.dataset.val ? '' : p.dataset.val;
-      syncDpPills();
+    $$('#dpStatusSeg button').forEach((b) => b.addEventListener('click', () => {
+      const prev = dpState.status;
+      dpState.status = b.dataset.val;
+      if (dpState.status === 'wet' && prev !== 'wet') dpState.color = 'normal';
+      if (dpState.status !== 'wet' && prev === 'wet') dpState.color = 'golden';
+      dpSync();
     }));
+    $$('#dpColorUrine .pill').forEach((p) => p.addEventListener('click', () => { dpState.color = p.dataset.color; dpSync(); }));
+    $$('#dpColorStool .pill').forEach((p) => p.addEventListener('click', () => { dpState.color = p.dataset.color; dpSync(); }));
+    $$('#dpConsistRow .pill').forEach((p) => p.addEventListener('click', () => { dpState.consistency = p.dataset.consistency; dpSync(); }));
+    $$('#dpContentsRow .pill').forEach((p) => p.addEventListener('click', () => {
+      const v = p.dataset.content;
+      dpState.contents = dpState.contents.includes(v) ? dpState.contents.filter((x) => x !== v) : dpState.contents.concat(v);
+      dpSync();
+    }));
+    $$('#dpUsedSeg button').forEach((b) => b.addEventListener('click', () => { dpState.used = b.dataset.used === '1'; dpSync(); }));
+    $$('#dpEventsRow .pill').forEach((p) => p.addEventListener('click', () => {
+      const v = p.dataset.event;
+      dpState.events = dpState.events.includes(v) ? dpState.events.filter((x) => x !== v) : dpState.events.concat(v);
+      dpSync();
+    }));
+    $$('#dpSkuRow .pill').forEach((p) => p.addEventListener('click', () => { dpState.skuId = p.dataset.skuId; dpSync(); }));
   }
+  const btnDiaperMore = $('#btnDiaperMore');
+  if (btnDiaperMore) btnDiaperMore.addEventListener('click', () => openDiaperDialog(null));
 
   /* ---------------- 用药弹层（记录页 / 健康页共用） ---------------- */
   const medDialog = $('#medDialog');
@@ -1397,17 +1759,29 @@
     }));
   }
 
-  /* ---------------- 记录页：时间线行点击 → 打开对应编辑弹层 ---------------- */
+  /* ---------------- 记录页：时间线行点击 → 打开对应编辑弹层（含健康模块，不跳页） ---------------- */
+  let openGrowthDialog = null;
+  let openTempDialog = null;
+  let openVaxDialog = null;
   $$('#timeline [data-kind]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const d = btn.dataset;
       const rec = { id: d.id, note: d.note, by: d.by };
-      if (d.kind === 'feed') openFeedDialog(Object.assign(rec, { time: d.time, type: d.type, amount: d.amount }));
+      if (d.kind === 'feed') openFeedDialog(Object.assign(rec, { time: d.time, type: d.type, amount: d.amount, milk: d.milk }));
       else if (d.kind === 'sleep') openSleepDialog(Object.assign(rec, { start: d.start, end: d.end }));
       else if (d.kind === 'diaper') {
-        openDiaperDialog(Object.assign(rec, { time: d.time, dkind: d.dkind, amount: d.amount, consistency: d.consistency, color: d.color }));
+        openDiaperDialog(Object.assign(rec, {
+          time: d.time, dstatus: d.dstatus, dcolor: d.dcolor, dconsistency: d.dconsistency,
+          dcontents: d.dcontents, dused: d.dused, dsku: d.dsku, devents: d.devents,
+        }));
       } else if (d.kind === 'med') {
         openMedDialog(Object.assign(rec, { time: d.time, drug: d.drug, dose: d.dose }));
+      } else if (d.kind === 'temp' && openTempDialog) {
+        openTempDialog({ id: d.id, time: d.time, temp: d.temp, method: d.method, note: d.note });
+      } else if (d.kind === 'growth' && openGrowthDialog) {
+        openGrowthDialog({ id: d.id, date: d.date, weight: d.weight, height: d.height, head: d.head, note: d.note, by: d.by });
+      } else if (d.kind === 'vax' && openVaxDialog) {
+        openVaxDialog({ itemId: d.itemId || '', recorded: true, id: d.id, name: d.name, dose: d.dose, age: d.age, date: d.date, site: d.site, note: d.note });
       }
     });
   });
@@ -1421,19 +1795,24 @@
     dateBtn.addEventListener('click', () => {
       const cur = $('#viewDate') ? parseYMD($('#viewDate').value) : new Date();
       const container = $('#histPick');
-      container.innerHTML = datePanelBody({ quick: true, done: false });
+      // 历史日期范围与年轮一致：早期这里只给 wireDatePanel 传了 minYear/maxYear，
+      // 而 datePanelBody 用了默认的 7 年范围，导致选中的年份整体偏移（2026 被读成 2027）。
+      const histMinYear = new Date().getFullYear() - 2;
+      const histMaxYear = new Date().getFullYear();
+      container.innerHTML = datePanelBody({ quick: true, done: false, minYear: histMinYear, maxYear: histMaxYear });
       const syncGo = () => {
         const d = histPicker.getDate();
         const sameY = d.getFullYear() === new Date().getFullYear();
         histGo.textContent = `查看 ${sameY ? '' : d.getFullYear() + '年'}${d.getMonth() + 1}月${d.getDate()}日`;
       };
-      histPicker = wireDatePanel(container, cur, { onChange: syncGo, minYear: new Date().getFullYear() - 2, maxYear: new Date().getFullYear() });
+      histPicker = wireDatePanel(container, cur, { onChange: syncGo, minYear: histMinYear, maxYear: histMaxYear });
       syncGo();
       openDialog(viewDateDialog);
     });
     histGo.addEventListener('click', () => {
       if (!histPicker) return;
-      location.href = `/?date=${histPicker.getYMD()}`;
+      closeDialog(viewDateDialog);
+      navigate(`/?date=${histPicker.getYMD()}`);
     });
   }
 
@@ -1464,7 +1843,7 @@
       if (sub) sub.textContent = `从 ${hhmm(since)} 开始 · 已睡 ${durText(ms)}`;
     };
     tick();
-    setInterval(tick, 30000);
+    timers.add(setInterval(tick, 30000));
   }
 
   /* ---------------- 健康页：生长弹层 ---------------- */
@@ -1472,7 +1851,7 @@
   if (growthDialog) {
     const growthForm = $('#growthForm');
     let growthEditingId = null;
-    function openGrowthDialog(rec) {
+    openGrowthDialog = function (rec) {
       growthEditingId = rec ? Number(rec.id) : null;
       growthForm.action = rec ? `/records/growth/${rec.id}` : '/records/growth';
       $('#growthDialogTitle').textContent = rec ? '编辑测量' : '记录测量';
@@ -1486,7 +1865,7 @@
       del.hidden = !rec;
       if (rec) del._del = { url: `/records/growth/${rec.id}/delete`, label: `「${rec.date} 测量」` };
       openDialog(growthDialog);
-    }
+    };
     const btnAdd = $('#btnAddGrowth');
     if (btnAdd) btnAdd.addEventListener('click', () => openGrowthDialog(null));
     $$('#growthList [data-kind="growth"]').forEach((btn) => {
@@ -1496,11 +1875,45 @@
     });
   }
 
+  /* ---------------- 健康页：体温弹层 ---------------- */
+  const tempDialog = $('#tempDialog');
+  if (tempDialog) {
+    const tempForm = $('#tempForm');
+    const methodInp = $('#tMethod');
+    const setTempMethod = (v) => {
+      methodInp.value = v || '';
+      $$('#tMethodPills .pill').forEach((p) => p.classList.toggle('on', p.dataset.method === methodInp.value));
+    };
+    $$('#tMethodPills .pill').forEach((p) => p.addEventListener('click', () => setTempMethod(p.dataset.method)));
+
+    openTempDialog = function (rec) {
+      tempForm.action = rec ? `/records/temp/${rec.id}` : '/records/temp';
+      $('#tempDialogTitle').textContent = rec ? '编辑体温' : '记录体温';
+      if (tpCtrls.tp) tpCtrls.tp.set(rec && rec.time ? parseLocal(rec.time) : new Date());
+      $('#tTemp').value = rec ? (rec.temp || '') : '';
+      setTempMethod(rec && rec.method ? rec.method : '耳温');
+      $('#tNote').value = rec ? (rec.note || '') : '';
+      $('#tempSave').textContent = rec ? '保存修改' : '保存';
+      const del = $('#tempDelBtn');
+      del.hidden = !rec;
+      if (rec) del._del = { url: `/records/temp/${rec.id}/delete`, label: `「${rec.temp}℃ 体温」` };
+      openDialog(tempDialog);
+    };
+    const btnAddTemp = $('#btnAddTemp');
+    if (btnAddTemp) btnAddTemp.addEventListener('click', () => openTempDialog(null));
+    $$('#tempList [data-kind="temp"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const d = btn.dataset;
+        openTempDialog({ id: d.id, time: d.time, temp: d.temp, method: d.method, note: d.note });
+      });
+    });
+  }
+
   /* ---------------- 健康页：疫苗弹层 ---------------- */
   const vaxDialog = $('#vaxDialog');
   if (vaxDialog) {
     const vaxForm = $('#vaxForm');
-    function openVaxDialog(d) {
+    openVaxDialog = function (d) {
       const locked = !!d.itemId;
       $('#vaxItemId').value = d.itemId || '';
       $('#vaxLocked').hidden = !locked;
@@ -1524,7 +1937,7 @@
       del.hidden = !d.recorded;
       if (d.recorded) del._del = { url: `/records/vaccine/${d.id}/delete`, label: `「${d.name} 第 ${d.dose} 剂」接种记录` };
       openDialog(vaxDialog);
-    }
+    };
     const btnAddVax = $('#btnAddVax');
     if (btnAddVax) btnAddVax.addEventListener('click', () => openVaxDialog({ itemId: '', recorded: false, name: '', dose: 1, date: '', site: '', note: '' }));
     $$('#vaxList [data-kind="vax"]').forEach((btn) => {
@@ -1570,11 +1983,55 @@
     });
   });
 
+  /* ---------------- 统计页：资产库弹层（多商品通用） ---------------- */
+  // 段位单选胶囊：点已选中的可取消（段位可不选）
+  $$('.stage-pick').forEach((row) => {
+    const inp = document.getElementById(row.dataset.target);
+    const sync = () => $$('.pill', row).forEach((p) => p.classList.toggle('on', !!inp && p.dataset.stage === inp.value));
+    $$('.pill', row).forEach((p) => p.addEventListener('click', () => {
+      if (!inp) return;
+      inp.value = inp.value === p.dataset.stage ? '' : p.dataset.stage;
+      sync();
+    }));
+    sync();
+  });
+  $$('[data-open-dialog]').forEach((btn) => {
+    btn.addEventListener('click', () => openDialog(document.getElementById(btn.dataset.openDialog)));
+  });
+  $$('.dp-intake-dialog').forEach((dlg) => {
+    const packsInp = $('.js-dp-packs', dlg);
+    const packPiecesInp = $('.js-dp-packpieces', dlg);
+    const priceInp = $('.js-dp-price', dlg);
+    const preview = $('.js-dp-preview', dlg);
+    const updatePreview = () => {
+      if (!preview) return;
+      const packs = Number(packsInp && packsInp.value) || 0;
+      const perPack = Number(packPiecesInp && packPiecesInp.value) || 0;
+      const total = packs * perPack;
+      let text = total > 0 ? `共 ${total} 片` : '填写包数和每包片数后自动算总片数。';
+      const priceRaw = priceInp ? String(priceInp.value).trim() : '';
+      if (total > 0 && priceRaw !== '' && Number(priceRaw) >= 0) text += ` · 约 ¥${(Number(priceRaw) / perPack).toFixed(2)}/片`;
+      preview.textContent = text;
+    };
+    [packsInp, packPiecesInp, priceInp].forEach((el) => { if (el) el.addEventListener('input', updatePreview); });
+    $$('.js-dp-quick', dlg).forEach((p) => p.addEventListener('click', () => {
+      if (packsInp) packsInp.value = p.dataset.set;
+      $$('.js-dp-quick', dlg).forEach((x) => x.classList.toggle('on', x === p));
+      updatePreview();
+    }));
+    updatePreview();
+  });
+
   /* ---------------- 表单提交时写入当前记录人 ---------------- */
   $$('form[data-need-by]').forEach((form) => {
     form.addEventListener('submit', () => {
       const inp = form.querySelector('input[name="record_by"]');
       if (inp) inp.value = currentCaregiver();
+      const quickTime = form.querySelector('#quickDiaperTime');
+      if (quickTime && !quickTime.value) {
+        const now = new Date();
+        quickTime.value = `${ymd(now)}T${hhmm(now)}`;
+      }
     });
   });
 
@@ -1582,6 +2039,16 @@
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('/sw.js').catch(() => { /* 非 HTTPS 或文件协议忽略 */ });
-    });
+    }, { signal });
   }
+
+  cleanupApp = () => {
+    timers.forEach((id) => clearInterval(id));
+    if (kbPoll) { clearInterval(kbPoll); kbPoll = null; }
+    if (sheetRevealTimer) { clearTimeout(sheetRevealTimer); sheetRevealTimer = null; }
+    navProgress(false);
+  };
+  }
+
+  initApp();
 })();

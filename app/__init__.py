@@ -12,16 +12,17 @@
 
 from __future__ import annotations
 
+import json
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from flask import Flask, g, jsonify, redirect, request, session, url_for
+from flask import Flask, g, get_flashed_messages, jsonify, redirect, request, session, url_for
 
 from . import auth, backup, helpers, main, records
 from .db import close_db, connect, init_db
-from .helpers import to_shanghai
+from .helpers import to_shanghai, wants_json
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -71,6 +72,8 @@ def create_app(test_config: dict | None = None) -> Flask:
         PERMANENT_SESSION_LIFETIME=timedelta(days=365),
         MAX_CONTENT_LENGTH=8 * 1024 * 1024,
         TEMPLATES_AUTO_RELOAD=False,
+        # 静态资源版本号：模板与 Service Worker 同步使用，发布前端时递增即可失效旧缓存。
+        ASSET_VERSION="20270101-8",
     )
     if test_config:
         app.config.update(test_config)
@@ -112,13 +115,41 @@ def create_app(test_config: dict | None = None) -> Flask:
         resp.headers.setdefault("Referrer-Policy", "same-origin")
         if resp.mimetype == "text/html":
             resp.headers["Cache-Control"] = "no-store"
+        # 带版本号的 JS/CSS 可长期缓存；未带版本号的入口仍使用 Flask 默认缓存，避免发布后取到旧文件。
+        if request.endpoint == "static" and request.args.get("v") == app.config["ASSET_VERSION"]:
+            resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return resp
+
+    @app.after_request
+    def _ajax_form_result(resp):
+        """把 fetch 表单的 302 结果转成 JSON，省掉浏览器第二次整页跳转。"""
+        if request.method != "POST" or not wants_json() or resp.status_code not in {301, 302, 303, 307, 308}:
+            return resp
+        messages = get_flashed_messages(with_categories=True)
+        plain = [(cat, msg) for cat, msg in messages if cat != "field-error" or not isinstance(msg, dict)]
+        field_errors = [msg for cat, msg in messages if cat == "field-error" and isinstance(msg, dict)]
+        failed = any(cat in {"error", "field-error"} for cat, _ in messages)
+        message = plain[-1][1] if plain else ""
+        payload = {
+            "ok": not failed,
+            "message": message,
+            "redirect": resp.headers.get("Location", "/"),
+            "undo": bool(session.get("undo")),
+            "field_errors": field_errors,
+        }
+        resp.set_data(json.dumps(payload, ensure_ascii=False))
+        resp.status_code = 400 if failed else 200
+        resp.content_type = "application/json"
+        resp.headers.pop("Location", None)
+        resp.headers["Cache-Control"] = "no-store"
         return resp
 
     @app.context_processor
     def _inject_layout():
-        """给模板注入记录人名单、最近备份时间、宝宝生日与撤销入口（仅登录后查询）。"""
+        """给模板注入记录人名单、最近备份时间、宝宝生日、撤销入口与静态资源版本。"""
+        asset_version = app.config["ASSET_VERSION"]
         if not session.get("auth"):
-            return {}
+            return {"asset_version": asset_version}
         db = connect(app.config["DB_PATH"])
         try:
             caregivers = db.execute("SELECT id, name FROM caregivers ORDER BY sort, id").fetchall()
@@ -137,6 +168,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             "last_backup_text": last_text,
             "birth_date": birth,
             "has_undo": bool(undo.get("op")),
+            "asset_version": asset_version,
         }
 
     # 先注册登录拦截，再做 CSRF 校验（helpers.init_app 里挂 before_request）
@@ -149,14 +181,14 @@ def create_app(test_config: dict | None = None) -> Flask:
     def _bad_request(err):
         """400（含 CSRF 失败）：接口回 JSON，页面回简短提示。"""
         msg = getattr(err, "description", "请求有误")
-        if request.path.startswith("/api/"):
+        if wants_json() or request.path.startswith("/api/"):
             return jsonify({"error": msg}), 400
         return f"<h1>请求有误</h1><p>{msg}</p>", 400
 
     @app.errorhandler(404)
     def _not_found(_err):
         """404：接口回 JSON，页面回简短提示。"""
-        if request.path.startswith("/api/"):
+        if wants_json() or request.path.startswith("/api/"):
             return jsonify({"error": "找不到"}), 404
         return "<h1>找不到这个页面</h1><p><a href='/lists'>回清单</a></p>", 404
 

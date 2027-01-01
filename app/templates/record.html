@@ -43,6 +43,22 @@
         <button type="submit" class="rem-act">已服</button>
       </form>
     </div>
+    {% elif rem.kind == 'diaper' %}
+    <div class="rem-card {{ 'warn' if rem.warn else '' }}">
+      <a class="rem-main" href="{{ rem.href }}">
+        <span class="rem-ic diaper"><svg class="ic" aria-hidden="true"><use href="#i-diaper"/></svg></span>
+        <span class="rem-body"><span class="rem-t">{{ rem.title }}</span><span class="rem-d">{{ rem.desc }}</span></span>
+      </a>
+      <a class="rem-act diaper" href="{{ rem.href }}">去查看</a>
+    </div>
+    {% elif rem.kind == 'milk' %}
+    <div class="rem-card {{ 'warn' if rem.warn else '' }}">
+      <a class="rem-main" href="{{ rem.href }}">
+        <span class="rem-ic feed"><svg class="ic" aria-hidden="true"><use href="#i-bottle"/></svg></span>
+        <span class="rem-body"><span class="rem-t">{{ rem.title }}</span><span class="rem-d">{{ rem.desc }}</span></span>
+      </a>
+      <a class="rem-act feed" href="{{ rem.href }}">去查看</a>
+    </div>
     {% else %}
     <div class="rem-card {{ 'warn' if rem.warn else '' }}">
       <a class="rem-main" href="{{ url_for('records.health', view='vax', open=rem.item_id) }}">
@@ -68,13 +84,16 @@
       <span class="st-wake-l">上次睡醒 <b>{{ status.last_wake_rel }}</b></span>
       <span class="st-wake-r">{{ status.last_wake_dur }}</span>
     </div>
-    <div class="st-today four">
+    <div class="st-today three">
       <div class="st-t">
         <span class="st-tl">今日奶量</span>
         <span class="st-tv">{{ status.total_ml }} <small>ml</small></span>
       </div>
-      <div class="st-t"><span class="st-tl">今日大便</span><span class="st-tv">{{ status.poop }} <small>次</small></span></div>
-      <div class="st-t"><span class="st-tl">今日小便</span><span class="st-tv">{{ status.piss }} <small>次</small></span></div>
+      <div class="st-t">
+        <span class="st-tl">今日尿布</span>
+        <span class="st-tv">{{ status.diaper_used }} <small>片</small></span>
+        <span class="st-ts">湿 {{ status.diaper_wet }} · 脏 {{ status.diaper_dirty }}</span>
+      </div>
       <div class="st-t"><span class="st-tl">今日睡眠</span><span class="st-tv dur">{{ status.sleep_today_text }}</span></div>
     </div>
     {% else %}
@@ -96,8 +115,8 @@
     </div>
     <div class="st-today one">
       <div class="st-t">
-        <span class="st-tl">当日大便 / 小便</span>
-        <span class="st-tv">大便 {{ status.poop }} 次 · 小便 {{ status.piss }} 次</span>
+        <span class="st-tl">当日尿布</span>
+        <span class="st-tv">尿布 {{ status.diaper_used }} 片 · 湿 {{ status.diaper_wet }} · 脏 {{ status.diaper_dirty }}</span>
       </div>
     </div>
     {% endif %}
@@ -121,13 +140,16 @@
       </button>
     </form>
   </div>
-  <form method="post" action="{{ url_for('records.create_diaper') }}" class="diaper-row" role="group" aria-label="快速记录排泄" data-need-by>
+  <form method="post" action="{{ url_for('records.create_diaper') }}" class="diaper-row four" role="group" aria-label="快速记录尿布" data-need-by>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="next" value="/">
     <input type="hidden" name="record_by" value="">
-    <button class="act-sm" name="kind" value="poop" type="submit">大便</button>
-    <button class="act-sm" name="kind" value="piss" type="submit">小便</button>
-    <button class="act-sm" name="kind" value="both" type="submit">都有</button>
+    <input type="hidden" name="used" value="1">
+    <input type="hidden" name="time" id="quickDiaperTime" value="">
+    <button class="act-sm" name="status" value="wet" type="submit">湿</button>
+    <button class="act-sm" name="status" value="dirty" type="submit">脏</button>
+    <button class="act-sm" name="status" value="mixed" type="submit">混合</button>
+    <button class="act-sm act-sm-more" id="btnDiaperMore" type="button" aria-label="打开完整尿布表单">详细</button>
   </form>
   {% endif %}
 
@@ -153,10 +175,10 @@
     {% if r.kind == 'feed' %}
     <li>
       <button class="tl-row" type="button" data-kind="feed" data-id="{{ r.id }}" data-time="{{ r.time_local }}"
-              data-type="{{ r.type }}" data-amount="{{ r.amount }}" data-note="{{ r.note }}" data-by="{{ r.by }}">
+              data-type="{{ r.type }}" data-amount="{{ r.amount }}" data-milk="{{ r.milk_product_id }}" data-note="{{ r.note }}" data-by="{{ r.by }}">
         <span class="tl-time">{{ r.time_hhmm }}</span>
         <span class="tl-ic feed"><svg class="ic" aria-hidden="true"><use href="#i-bottle"/></svg></span>
-        <span><span class="tl-title">{{ r.type_label }} {{ r.amount }} ml</span><span class="tl-sub">记录人 · {{ r.by }}{% if r.note %} · {{ r.note }}{% endif %}</span></span>
+        <span><span class="tl-title">{{ r.type_label }} {{ r.amount }} ml{% if r.night %}<span class="tag-night" data-night-tag>夜奶</span>{% endif %}{% if r.milk_name %}<span class="tag-milk">{{ r.milk_name }}</span>{% endif %}</span><span class="tl-sub">记录人 · {{ r.by }}{% if r.note %} · {{ r.note }}{% endif %}</span></span>
         <span class="tl-chev"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
       </button>
     </li>
@@ -174,21 +196,53 @@
     {% elif r.kind == 'diaper' %}
     <li>
       <button class="tl-row" type="button" data-kind="diaper" data-id="{{ r.id }}" data-time="{{ r.time_local }}"
-              data-dkind="{{ r.dkind }}" data-amount="{{ r.amount }}" data-consistency="{{ r.consistency }}" data-color="{{ r.color }}"
+              data-dstatus="{{ r.dstatus }}" data-dcolor="{{ r.dcolor }}" data-dconsistency="{{ r.dconsistency }}"
+              data-dcontents="{{ r.dcontents }}" data-dused="{{ r.dused }}" data-dsku="{{ r.dsku }}" data-devents="{{ r.devents }}"
               data-note="{{ r.note }}" data-by="{{ r.by }}">
         <span class="tl-time">{{ r.time_hhmm }}</span>
         <span class="tl-ic diaper"><svg class="ic" aria-hidden="true"><use href="#i-diaper"/></svg></span>
-        <span><span class="tl-title">{{ r.label }}</span><span class="tl-sub">{% if r.details %}{{ r.details }} · {% endif %}记录人 · {{ r.by }}{% if r.note %} · {{ r.note }}{% endif %}</span></span>
+        <span><span class="tl-title">{{ r.label }}{% if not r.used %}<span class="tag-off">未使用尿布</span>{% endif %}{% for ev in r.event_labels %}<span class="tag-event">{{ ev }}</span>{% endfor %}</span><span class="tl-sub">{% if r.details %}{{ r.details }} · {% endif %}记录人 · {{ r.by }}{% if r.note %} · {{ r.note }}{% endif %}</span></span>
         <span class="tl-chev"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
       </button>
     </li>
-    {% else %}
+    {% elif r.kind == 'med' %}
     <li>
       <button class="tl-row" type="button" data-kind="med" data-id="{{ r.id }}" data-time="{{ r.time_local }}"
               data-drug="{{ r.drug }}" data-dose="{{ r.dose }}" data-note="{{ r.note }}" data-by="{{ r.by }}">
         <span class="tl-time">{{ r.time_hhmm }}</span>
         <span class="tl-ic med"><svg class="ic" aria-hidden="true"><use href="#i-pill"/></svg></span>
         <span><span class="tl-title">{{ r.drug }}{% if r.dose %} {{ r.dose }}{% endif %}</span><span class="tl-sub">用药/补剂 · 记录人 · {{ r.by }}{% if r.note %} · {{ r.note }}{% endif %}</span></span>
+        <span class="tl-chev"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
+      </button>
+    </li>
+    {% elif r.kind == 'temp' %}
+    <li>
+      <button class="tl-row" type="button" data-kind="temp" data-id="{{ r.id }}" data-time="{{ r.time_local }}"
+              data-temp="{{ r.temp }}" data-method="{{ r.method }}" data-note="{{ r.note }}" data-by="{{ r.by }}">
+        <span class="tl-time">{{ r.time_hhmm }}</span>
+        <span class="tl-ic temp"><svg class="ic" aria-hidden="true"><use href="#i-temp"/></svg></span>
+        <span><span class="tl-title">体温 {{ r.temp_text }}℃{% if r.method %} · {{ r.method }}{% endif %}<span class="tp-tag st-{{ r.status.key }}">{{ r.status.label }}</span></span><span class="tl-sub">健康 · 记录人 · {{ r.by }}{% if r.note %} · {{ r.note }}{% endif %}</span></span>
+        <span class="tl-chev"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
+      </button>
+    </li>
+    {% elif r.kind == 'growth' %}
+    <li>
+      <button class="tl-row" type="button" data-kind="growth" data-id="{{ r.id }}" data-date="{{ r.date }}"
+              data-weight="{{ r.weight }}" data-height="{{ r.height }}" data-head="{{ r.head }}" data-note="{{ r.note }}" data-by="{{ r.by }}">
+        <span class="tl-time">{{ r.time_hhmm }}</span>
+        <span class="tl-ic growth"><svg class="ic" aria-hidden="true"><use href="#i-ruler"/></svg></span>
+        <span><span class="tl-title">生长测量 · {{ r.values_text }}</span><span class="tl-sub">健康 · 记录人 · {{ r.by }}{% if r.note %} · {{ r.note }}{% endif %}</span></span>
+        <span class="tl-chev"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
+      </button>
+    </li>
+    {% else %}
+    <li>
+      <button class="tl-row" type="button" data-kind="vax" data-id="{{ r.id }}" data-item-id="{{ r.item_id }}"
+              data-name="{{ r.name }}" data-dose="{{ r.dose_no }}" data-age="{{ r.age }}" data-date="{{ r.date }}"
+              data-site="{{ r.site }}" data-note="{{ r.note }}" data-by="{{ r.by }}">
+        <span class="tl-time">{{ r.time_hhmm }}</span>
+        <span class="tl-ic vax"><svg class="ic" aria-hidden="true"><use href="#i-syringe"/></svg></span>
+        <span><span class="tl-title">疫苗 · {{ r.name }} 第 {{ r.dose_no }} 剂</span><span class="tl-sub">健康 · 记录人 · {{ r.by }}{% if r.site %} · {{ r.site }}{% endif %}{% if r.note %} · {{ r.note }}{% endif %}</span></span>
         <span class="tl-chev"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
       </button>
     </li>
@@ -208,7 +262,7 @@
     <h3 id="feedDialogTitle">记录喂奶</h3>
     <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
   </div>
-  <form method="post" id="feedForm" action="{{ url_for('records.create_feed') }}" data-need-by>
+  <form method="post" id="feedForm" action="{{ url_for('records.create_feed') }}" data-need-by data-milk-transition="{{ '1' if milk_transition else '0' }}" data-default-milk="{{ default_milk_id or '' }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
     <input type="hidden" name="record_by" value="">
@@ -223,12 +277,26 @@
       <button type="button" class="step-btn" id="feedPlus" aria-label="增加 10 毫升">＋</button>
     </div>
     <input type="hidden" name="amount_ml" id="feedAmount" value="90">
+    <div id="feedMilkBlock" hidden>
+      <div class="opt-title">奶粉 <small>本次扣哪款</small></div>
+      {% if milk_options %}
+      <div class="pill-row" id="feedMilkRow">
+        {% for m in milk_options %}
+        <button type="button" class="pill" data-milk-id="{{ m.id }}">{{ m.name }}{% if m.stage %} · {{ m.stage }}{% endif %}</button>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="set-note">还没有奶粉商品，可到「统计 → 奶粉」添加；当前喂奶不扣奶粉库存。</p>
+      {% endif %}
+      <input type="hidden" name="milk_product_id" id="feedMilkId" value="">
+    </div>
     <div class="pill-row" id="feedQuick" style="justify-content:center">
       {% for v in [60, 90, 120, 150] %}
       <button type="button" class="pill {{ 'on' if v == 90 else '' }}" data-amt="{{ v }}">{{ v }}</button>
       {% endfor %}
     </div>
-    <div data-tp-row="feed" data-label="时间" data-name="time" data-initial="" data-days="-1,0"></div>
+    <div data-tp-row="feed" data-label="时间" data-name="time" data-initial="" data-days="-1,0" data-tp-hint="feedNightHint"></div>
+    <div class="night-hint" id="feedNightHint" hidden><span class="tag-night">夜奶</span>00:00–06:00 的记录会自动标为夜奶</div>
     <div class="field-row">
       <span class="f-label">备注</span>
       <input type="text" name="note" id="feedNote" placeholder="可选" maxlength="200" autocomplete="off">
@@ -259,54 +327,87 @@
   <button type="button" class="btn-text-danger" id="sleepDelBtn" hidden>删除这条记录</button>
 </dialog>
 
-{# ---------------- 排泄弹层 ---------------- #}
-<dialog class="sheet" id="diaperDialog" aria-label="排泄记录">
+{# ---------------- 尿布弹层（2027-01-01 改版） ---------------- #}
+<dialog class="sheet" id="diaperDialog" aria-label="尿布记录">
   <div class="sheet-head">
-    <h3 id="diaperDialogTitle">记录排泄</h3>
+    <h3 id="diaperDialogTitle">新增尿布</h3>
     <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
   </div>
   <form method="post" id="diaperForm" action="{{ url_for('records.create_diaper') }}" data-need-by>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
     <input type="hidden" name="record_by" value="">
-    <div class="seg" id="dpSeg">
-      <button type="button" data-val="poop" class="on">大便</button>
-      <button type="button" data-val="piss">小便</button>
-      <button type="button" data-val="both">都有</button>
+    <div data-tp-row="dp" data-label="换下" data-name="time" data-days="-1,0"></div>
+    <div class="opt-title">排泄与状态</div>
+    <div class="seg seg-wrap" id="dpStatusSeg">
+      {% for key, label in diaper_status.items() %}
+      <button type="button" data-val="{{ key }}"{% if loop.first %} class="on"{% endif %}>{{ label }}</button>
+      {% endfor %}
     </div>
-    <input type="hidden" name="kind" id="dpKind" value="poop">
-    <div data-tp-row="dp" data-label="时间" data-name="time" data-initial="" data-days="-1,0"></div>
-    <div class="opt-block" id="dpOpts">
-      <div class="opt-title">补充细节（可选）</div>
-      <div class="opt-row" data-field="amount">
-        <span class="o-label">量</span>
-        <div class="pill-row">
-          {% for v in diaper_amounts %}<button type="button" class="pill" data-field="amount" data-val="{{ v }}">{{ v }}</button>{% endfor %}
-        </div>
-      </div>
-      <div id="dpPoopRows">
-        <div class="opt-row" data-field="consistency">
-          <span class="o-label">性状</span>
-          <div class="pill-row">
-            {% for v in diaper_consistencies %}<button type="button" class="pill" data-field="consistency" data-val="{{ v }}">{{ v }}</button>{% endfor %}
-          </div>
-        </div>
-        <div class="opt-row" data-field="color">
-          <span class="o-label">颜色</span>
-          <div class="pill-row">
-            {% for v in diaper_colors %}<button type="button" class="pill" data-field="color" data-val="{{ v }}">{{ v }}</button>{% endfor %}
-          </div>
-        </div>
-      </div>
-      <input type="hidden" name="amount" id="dpAmount" value="">
-      <input type="hidden" name="consistency" id="dpConsistency" value="">
-      <input type="hidden" name="color" id="dpColor" value="">
+    <input type="hidden" name="status" id="dpStatus" value="wet">
+
+    <div class="opt-title">颜色</div>
+    <div class="pill-row" id="dpColorUrine">
+      {% for key, label in urine_colors.items() %}
+      <button type="button" class="pill{% if loop.first %} on{% endif %}" data-color="{{ key }}">{{ label }}</button>
+      {% endfor %}
     </div>
+    <div class="pill-row" id="dpColorStool" hidden>
+      {% for key, label in stool_colors.items() %}
+      <button type="button" class="pill pill-dot" data-color="{{ key }}"><i class="cdot" style="background:{{ stool_color_dots.get(key, '#ccc') }}"></i>{{ label }}</button>
+      {% endfor %}
+    </div>
+    <input type="hidden" name="color" id="dpColor" value="normal">
+
+    <div class="opt-block" id="dpStoolBlock" hidden>
+      <div class="opt-title">性状</div>
+      <div class="pill-row" id="dpConsistRow">
+        {% for key, label in diaper_consistencies.items() %}
+        <button type="button" class="pill{% if key == 'soft_strip' %} on{% endif %}" data-consistency="{{ key }}">{{ label }}</button>
+        {% endfor %}
+      </div>
+      <div class="opt-title">内容物 <small>可多选</small></div>
+      <div class="pill-row" id="dpContentsRow">
+        {% for key, label in diaper_contents.items() %}
+        <button type="button" class="pill" data-content="{{ key }}">{{ label }}</button>
+        {% endfor %}
+      </div>
+      <input type="hidden" name="consistency" id="dpConsistency" value="soft_strip">
+      <input type="hidden" name="contents" id="dpContents" value="">
+    </div>
+
+    <div class="opt-title">是否使用尿布</div>
+    <div class="seg seg-two" id="dpUsedSeg">
+      <button type="button" data-used="1" class="on">使用了</button>
+      <button type="button" data-used="0">未使用</button>
+    </div>
+    <input type="hidden" name="used" id="dpUsed" value="1">
+
+    <div id="dpSkuBlock">
+      <div class="opt-title">纸尿裤 <small>本次扣哪款</small></div>
+      <div class="pill-row" id="dpSkuRow">
+        {% for d in diaper_options %}
+        <button type="button" class="pill{% if d.id == default_diaper_id %} on{% endif %}" data-sku-id="{{ d.id }}">{{ d.name }}</button>
+        {% endfor %}
+      </div>
+      <input type="hidden" name="sku_id" id="dpSku" value="{{ default_diaper_id or '' }}">
+    </div>
+
+    <div id="dpEventsBlock">
+      <div class="opt-title">事件 <small>可多选</small></div>
+      <div class="pill-row" id="dpEventsRow">
+        {% for key, label in diaper_events.items() %}
+        <button type="button" class="pill" data-event="{{ key }}">{{ label }}</button>
+        {% endfor %}
+      </div>
+      <input type="hidden" name="events" id="dpEvents" value="">
+    </div>
+
     <div class="field-row">
       <span class="f-label">备注</span>
       <input type="text" name="note" id="dpNote" placeholder="可选" maxlength="200" autocomplete="off">
     </div>
-    <button type="submit" class="btn btn-diaper" id="dpSave">保存 · 大便</button>
+    <button type="submit" class="btn btn-diaper" id="dpSave">保存 · 小便 · 湿</button>
   </form>
   <button type="button" class="btn-text-danger" id="dpDelBtn" hidden>删除这条记录</button>
 </dialog>
@@ -329,7 +430,7 @@
   </button>
   <button type="button" class="bf-row" data-bf="diaper">
     <span class="tl-ic diaper"><svg class="ic" aria-hidden="true"><use href="#i-diaper"/></svg></span>
-    <span class="bf-main"><span class="bf-t">补录大便 / 小便</span><span class="bf-d">时间 + 可选细节（量、性状、颜色）</span></span>
+    <span class="bf-main"><span class="bf-t">补录尿布</span><span class="bf-d">换下时间、状态、颜色、是否使用尿布，可补昨天</span></span>
     <span class="tl-chev"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
   </button>
   <button type="button" class="bf-row" data-bf="med">
@@ -349,5 +450,6 @@
   <button type="button" class="btn btn-primary" id="histGo" style="margin-top:14px">查看这天</button>
 </dialog>
 
+{% include "_health_dialogs.html" %}
 {% include "_med_dialog.html" %}
 {% endblock %}

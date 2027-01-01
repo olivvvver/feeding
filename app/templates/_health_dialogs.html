@@ -1,0 +1,110 @@
+{# 健康模块弹层（记录页与健康页共用）：生长测量 / 疫苗接种 / 体温 #}
+<dialog class="sheet" id="growthDialog" aria-label="记录测量">
+  <div class="sheet-head">
+    <h3 id="growthDialogTitle">记录测量</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <form method="post" id="growthForm" action="{{ url_for('records.create_growth') }}" data-need-by>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+    <input type="hidden" name="record_by" value="">
+    <div data-dp-row="g" data-label="日期" data-name="date" data-initial="" data-quick="1"></div>
+    <div class="field-row">
+      <span class="f-label">体重</span>
+      <input type="text" name="weight_kg" id="gWeight" inputmode="decimal" placeholder="可空" autocomplete="off">
+      <span class="f-label" style="width:auto">kg</span>
+    </div>
+    <div class="field-row">
+      <span class="f-label">身长</span>
+      <input type="text" name="height_cm" id="gHeight" inputmode="decimal" placeholder="可空" autocomplete="off">
+      <span class="f-label" style="width:auto">cm</span>
+    </div>
+    <div class="field-row">
+      <span class="f-label">头围</span>
+      <input type="text" name="head_cm" id="gHead" inputmode="decimal" placeholder="可空" autocomplete="off">
+      <span class="f-label" style="width:auto">cm</span>
+    </div>
+    <div class="field-row">
+      <span class="f-label">备注</span>
+      <input type="text" name="note" id="gNote" placeholder="可选，如 满月体检" maxlength="200" autocomplete="off">
+    </div>
+    <button type="submit" class="btn btn-growth" id="growthSave">保存</button>
+  </form>
+  <button type="button" class="btn-text-danger" id="growthDelBtn" hidden>删除这条记录</button>
+</dialog>
+
+{# ---------------- 疫苗弹层 ---------------- #}
+<dialog class="sheet" id="vaxDialog" aria-label="接种记录">
+  <div class="sheet-head">
+    <h3 id="vaxDialogTitle">记录接种</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <form method="post" id="vaxForm" action="{{ url_for('records.create_vaccine') }}" data-need-by>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+    <input type="hidden" name="record_by" value="">
+    <input type="hidden" name="item_id" id="vaxItemId" value="">
+    <div class="vx-head" id="vaxLocked" style="margin-top:0;box-shadow:none" hidden>
+      <span class="vx-head-ic"><svg class="ic" aria-hidden="true"><use href="#i-syringe"/></svg></span>
+      <span class="vx-head-main">
+        <span class="vx-birth" id="vaxLockedName"></span>
+        <span class="vx-note">应种时间按宝宝生日推算</span>
+      </span>
+    </div>
+    <div id="vaxCustomFields">
+      <div class="field-row">
+        <span class="f-label">名称</span>
+        <input type="text" name="name" id="vaxName" placeholder="如 13 价肺炎疫苗" maxlength="60" autocomplete="off">
+      </div>
+      <div class="field-row">
+        <span class="f-label">剂次</span>
+        <input type="number" name="dose_no" id="vaxDose" min="1" max="10" step="1" value="1" inputmode="numeric">
+      </div>
+    </div>
+    <div data-dp-row="vx" data-label="日期" data-name="date" data-initial="" data-quick="1"></div>
+    <div class="field-row">
+      <span class="f-label">接种点</span>
+      <input type="text" name="site" id="vaxSite" placeholder="可选，如 市妇幼" maxlength="80" autocomplete="off">
+    </div>
+    <div class="field-row">
+      <span class="f-label">备注</span>
+      <input type="text" name="note" id="vaxNote" placeholder="可选，如 批号 / 反应" maxlength="200" autocomplete="off">
+    </div>
+    <button type="submit" class="btn btn-vax" id="vaxSave">保存</button>
+  </form>
+  <button type="button" class="btn-text-danger" id="vaxDelBtn" hidden>删除这条记录</button>
+</dialog>
+
+{# ---------------- 体温弹层 ---------------- #}
+<dialog class="sheet" id="tempDialog" aria-label="记录体温">
+  <div class="sheet-head">
+    <h3 id="tempDialogTitle">记录体温</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <form method="post" id="tempForm" action="{{ url_for('records.create_temp') }}" data-need-by>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+    <input type="hidden" name="record_by" value="">
+    <div data-tp-row="tp" data-name="time" data-label="时间" data-days="-1,0"></div>
+    <div class="field-row">
+      <span class="f-label">体温</span>
+      <input type="text" name="temp_c" id="tTemp" inputmode="decimal" placeholder="如 36.5" maxlength="8" autocomplete="off" required>
+      <span class="f-label" style="width:auto">℃</span>
+    </div>
+    <div class="tp-method-row">
+      <span class="f-label">测量方式</span>
+      <input type="hidden" name="method" id="tMethod" value="耳温">
+      <div class="pill-row" id="tMethodPills">
+        {% for m in temp_methods %}
+        <button type="button" class="pill {{ 'on' if loop.first else '' }}" data-method="{{ m }}">{{ m }}</button>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="field-row">
+      <span class="f-label">备注</span>
+      <input type="text" name="note" id="tNote" placeholder="可选，如 吃完奶后 / 已喂退烧药" maxlength="200" autocomplete="off">
+    </div>
+    <button type="submit" class="btn btn-temp" id="tempSave">保存</button>
+  </form>
+  <button type="button" class="btn-text-danger" id="tempDelBtn" hidden>删除这条记录</button>
+</dialog>

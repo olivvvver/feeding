@@ -165,6 +165,137 @@ def _migrate_list_kind(conn: sqlite3.Connection) -> None:
         raise
 
 
+def _migrate_list_updated_at(conn: sqlite3.Connection) -> None:
+    """老库升级：lists 增加 updated_at（最近编辑时间），并用已有时间回填。
+
+    回填取「清单创建时间 / 条目创建时间 / 条目勾选时间」三者中的最大值，
+    近似出老数据的最近一次改动时间。新库（schema.sql 已有 updated_at）直接跳过。
+    同样先拿写锁，避免多 worker 并发 ALTER。
+    """
+    conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        cols = {row["name"] for row in conn.execute("PRAGMA table_info(lists)")}
+        if "updated_at" in cols:
+            conn.rollback()
+            return
+        conn.execute("ALTER TABLE lists ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            """
+            UPDATE lists
+            SET updated_at = MAX(
+                created_at,
+                COALESCE((SELECT MAX(created_at) FROM list_items i WHERE i.list_id = lists.id), ''),
+                COALESCE((SELECT MAX(checked_at) FROM list_items i WHERE i.list_id = lists.id), '')
+            )
+            """
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+
+
+def _migrate_diaper_logs_v2(conn: sqlite3.Connection) -> None:
+    """老库升级：旧「排泄记录」表清空并重建为尿布记录新结构（2027-01-01 改版）。
+
+    旧表列是 kind/amount/consistency/color（大便 / 小便 / 都有），新表是
+    status/color/consistency/contents/used_diaper/events（湿 / 脏 / 混合）。
+    按用户拍板：旧排泄记录直接清空，不迁移。仅在检测到旧表缺 status 列时重建一次。
+    同样先拿写锁（BEGIN IMMEDIATE），避免多 worker 并发重建。
+    """
+    conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        cols = {row["name"] for row in conn.execute("PRAGMA table_info(diaper_logs)")}
+        if not cols or "status" in cols:
+            conn.rollback()
+            return
+        conn.execute("DROP TABLE diaper_logs")
+        conn.execute(
+            """
+            CREATE TABLE diaper_logs (
+                id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                time         TEXT    NOT NULL,
+                status       TEXT    NOT NULL,
+                color        TEXT    NOT NULL DEFAULT '',
+                consistency  TEXT    NOT NULL DEFAULT '',
+                contents     TEXT    NOT NULL DEFAULT '',
+                used_diaper  INTEGER NOT NULL DEFAULT 1,
+                events       TEXT    NOT NULL DEFAULT '',
+                note         TEXT    NOT NULL DEFAULT '',
+                record_by    TEXT    NOT NULL,
+                created_at   TEXT    NOT NULL,
+                updated_at   TEXT    NOT NULL
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_diaper_logs_time ON diaper_logs(time)")
+        # 旧排泄记录的历史扣减流水（若存在）一并作废：它们指向已清空的旧记录
+        conn.execute("DELETE FROM diaper_events WHERE diaper_log_id IS NOT NULL")
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+
+
+def _migrate_diaper_pack_fields(conn: sqlite3.Connection) -> None:
+    """老库升级：纸尿裤商品从「每片单价」改为「每包价格 + 每包片数」（2027-01-01 二次改版）。
+
+    补 pack_price_cents / pieces_per_pack 两列；旧 price_cents 是每片价、与包价语义不同，
+    没有换算依据，按空处理（用户重新填一次每包片数 + 每包价格即可）。新库直接跳过。
+    """
+    conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        cols = {row["name"] for row in conn.execute("PRAGMA table_info(diaper_skus)")}
+        if not cols or "pieces_per_pack" in cols:
+            conn.rollback()
+            return
+        conn.execute("ALTER TABLE diaper_skus ADD COLUMN pack_price_cents INTEGER")
+        conn.execute("ALTER TABLE diaper_skus ADD COLUMN pieces_per_pack INTEGER NOT NULL DEFAULT 0")
+        conn.execute("UPDATE diaper_skus SET price_cents = NULL")
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+
+
+def _ensure_column(conn: sqlite3.Connection, table: str, column: str, ddl: str) -> None:
+    """给老库表补列（列已存在则跳过）；调用方负责事务。"""
+    cols = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+    if column not in cols:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+
+
+def _migrate_asset_multi(conn: sqlite3.Connection) -> None:
+    """老库升级：资产库多商品化（2027-01-01 第二轮改版）。
+
+    1. feed_logs 加 milk_product_id（记录本次奶粉扣减的奶粉商品）；
+    2. diaper_logs 加 sku_id（记录本次扣减的纸尿裤商品）；
+    3. 把现有单商品纸尿裤设为默认（settings.default_diaper_id），现有奶粉为空。
+    新库（schema.sql 已有列）直接跳过；用 BEGIN IMMEDIATE 拿写锁防并发。
+    """
+    conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        _ensure_column(conn, "feed_logs", "milk_product_id", "INTEGER")
+        _ensure_column(conn, "diaper_logs", "sku_id", "INTEGER")
+        # 现有唯一一款纸尿裤自动作为默认扣减商品（仅在还没设默认且有纸尿裤商品时）
+        has_default = conn.execute("SELECT 1 FROM settings WHERE key = 'default_diaper_id'").fetchone()
+        if not has_default:
+            sku = conn.execute("SELECT id FROM diaper_skus WHERE active = 1 ORDER BY id LIMIT 1").fetchone()
+            if sku:
+                conn.execute(
+                    "INSERT INTO settings (key, value) VALUES ('default_diaper_id', ?)",
+                    (str(sku["id"]),),
+                )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+
+
 def init_db(db_path: str | Path, schema_path: str | Path) -> None:
     """建表（IF NOT EXISTS，可重复执行）并写入初始配置与记录人。"""
     conn = connect(db_path)
@@ -181,6 +312,10 @@ def init_db(db_path: str | Path, schema_path: str | Path) -> None:
             )
         _migrate_list_items(conn)
         _migrate_list_kind(conn)
+        _migrate_list_updated_at(conn)
+        _migrate_diaper_logs_v2(conn)
+        _migrate_diaper_pack_fields(conn)
+        _migrate_asset_multi(conn)
         conn.commit()
     finally:
         conn.close()

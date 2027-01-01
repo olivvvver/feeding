@@ -2,21 +2,568 @@
 {% block title %}统计 · 喂养本{% endblock %}
 {% block top_left %}
 <div class="eyebrow">资产库 · 统计</div>
-<h1>统计</h1>
+<h1>宝宝资产库</h1>
 {% endblock %}
 
 {% block content %}
 <section class="page on" id="page-stats" aria-label="统计">
-  <div class="coming-card">
-    <span class="coming-ic chest"><svg class="ic" aria-hidden="true"><use href="#i-chest"/></svg></span>
-    <h2>宝宝资产库即将上线</h2>
-    <p>资产库会作为 M2 的最后一个切片做在这一页：奶粉 / 纸尿裤库存、配方奶瓶喂自动按勺扣减、排泄自动扣 1 片、近 7 天日均预测还够用几天、成本统计与预警。页内其他统计内容后续再讨论。</p>
-    <ul class="coming-list">
-      <li>奶粉：余量（罐 / 克）、开罐期限、每勺成本、本罐 / 累计消耗</li>
-      <li>纸尿裤：余片、日均片数、预计可用天数</li>
-      <li>预警：剩 ≤1 罐、开罐临期 / 超期、剩余可用 ≤3 天 → 资产卡标色 + 首页提醒条</li>
-    </ul>
-    <a class="btn btn-primary" href="{{ url_for('records.record') }}">回到记录</a>
+
+  {# ==================== 奶粉区 ==================== #}
+  <div class="asset-sec">
+    <div class="asset-sec-head">
+      <h2>奶粉 <small>配方奶按勺扣减</small></h2>
+      <button type="button" class="ghost-chip" data-open-dialog="milkNewDialog"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>添加奶粉</button>
+    </div>
+    {% if milks %}
+    {% for m in milks %}
+    {% set a = m.asset %}
+    {% set mid = m.product.id %}
+    <button type="button" class="asset-card milk {{ 'warn' if a.warn else '' }}" data-open-dialog="milkDetail-{{ mid }}" aria-label="查看 {{ a.name }} 详情">
+      <span class="asset-top">
+        <span class="asset-ic milk"><svg class="ic" aria-hidden="true"><use href="#i-bottle"/></svg></span>
+        <span class="asset-name">{{ a.name }}{% if a.stage %}<small> · {{ a.stage }}</small>{% endif %}</span>
+        {% if m.is_default %}<span class="pill-mini">默认</span>{% endif %}
+        <span class="asset-chev" aria-hidden="true">›</span>
+      </span>
+      <span class="asset-main">
+        <span class="asset-big"><b>{{ a.cans_text }}</b><small>罐</small><em class="asset-sub"> · {{ a.total_grams_text }} g</em></span>
+        <span class="asset-days">{% if a.days is not none %}约 {{ a.days }} 天{% else %}可用天数 —{% endif %}</span>
+      </span>
+      <span class="asset-bar milk"><i style="width:{{ a.pct }}%"></i></span>
+      <span class="asset-meta">当前罐 {{ a.current_grams_text }} g · 未开封 {{ a.sealed }} 罐 · 日均 {{ a.avg_text }} g{% if a.has_price %} · 库存约 {{ a.stock_value_text }}{% endif %}</span>
+      {% if a.shortage %}<span class="asset-warn">缺货 · 余量 {{ a.total_grams_text }} g，记得入库或校准</span>
+      {% elif a.expired %}<span class="asset-warn">开罐已超期 {{ -a.shelf_left }} 天</span>
+      {% elif a.near_expiry %}<span class="asset-warn">当前罐还剩 {{ a.shelf_left }} 天到期</span>
+      {% elif a.low_days %}<span class="asset-warn">低于预警 {{ a.low_days_threshold }} 天，记得囤货</span>
+      {% elif a.low_cans %}<span class="asset-warn">未开封仅剩 {{ a.sealed }} 罐（≤ {{ a.low_can_threshold }}）</span>{% endif %}
+    </button>
+    {% endfor %}
+    {% else %}
+    <div class="asset-empty">
+      <p>还没有奶粉商品。添加品牌 / 型号后，喂配方奶自动按勺扣减库存。</p>
+      <button type="button" class="btn-asset ghost-milk" data-open-dialog="milkNewDialog"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>添加奶粉</button>
+    </div>
+    {% endif %}
+    {% if inactive_milks %}
+    <div class="inactive-list">
+      <div class="inactive-cap">已停用（不参与扣减与提醒）</div>
+      {% for im in inactive_milks %}
+      <div class="inactive-row">
+        <span class="inactive-name">{{ im.product.name }}{% if im.product.stage %} · {{ im.product.stage }}{% endif %}</span>
+        <form method="post" action="{{ url_for('records.milk_toggle', pid=im.product.id) }}" data-ajax style="margin:0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="pill">启用</button>
+        </form>
+        {% if not im.has_records %}
+        <form method="post" action="{{ url_for('records.milk_delete', pid=im.product.id) }}" data-ajax style="margin:0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="pill pill-danger">删除</button>
+        </form>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
   </div>
+
+  {# ==================== 纸尿裤区 ==================== #}
+  <div class="asset-sec">
+    <div class="asset-sec-head">
+      <h2>纸尿裤 <small>用了扣 1 片</small></h2>
+      <button type="button" class="ghost-chip" data-open-dialog="diaperNewDialog"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>添加纸尿裤</button>
+    </div>
+    {% if diapers %}
+    {% for d in diapers %}
+    {% set a = d.asset %}
+    {% set did = d.sku.id %}
+    <button type="button" class="asset-card diaper {{ 'warn' if a.low_days or a.pieces <= 0 else '' }}" data-open-dialog="diaperDetail-{{ did }}" aria-label="查看 {{ a.name }} 详情">
+      <span class="asset-top">
+        <span class="asset-ic diaper"><svg class="ic" aria-hidden="true"><use href="#i-diaper"/></svg></span>
+        <span class="asset-name">{{ a.name }}</span>
+        {% if d.is_default %}<span class="pill-mini">默认</span>{% endif %}
+        <span class="asset-chev" aria-hidden="true">›</span>
+      </span>
+      <span class="asset-main">
+        <span class="asset-big"><b>{{ a.pieces }}</b><small>片</small></span>
+        <span class="asset-days">{% if a.days is not none %}约 {{ a.days }} 天{% else %}可用天数 —{% endif %}</span>
+      </span>
+      <span class="asset-bar diaper"><i style="width:{{ a.pct }}%"></i></span>
+      <span class="asset-meta">日均 {{ a.avg_text }} 片 · 近 7 天已用 {{ a.used7 }} 片{% if a.has_price %} · 库存约 {{ a.stock_value_text }}{% endif %}</span>
+      {% if a.pieces <= 0 %}<span class="asset-warn">库存不足 · 缺 {{ a.shortage }} 片，记得入库或校准</span>
+      {% elif a.low_days %}<span class="asset-warn">低于预警 {{ a.threshold }} 天，记得囤货</span>{% endif %}
+    </button>
+    {% endfor %}
+    {% else %}
+    <div class="asset-empty"><p>还没有纸尿裤商品。</p></div>
+    {% endif %}
+    {% if inactive_diapers %}
+    <div class="inactive-list">
+      <div class="inactive-cap">已停用（不参与扣减与提醒）</div>
+      {% for idp in inactive_diapers %}
+      <div class="inactive-row">
+        <span class="inactive-name">{{ idp.sku.name }}</span>
+        <form method="post" action="{{ url_for('records.diaper_toggle', sku_id=idp.sku.id) }}" data-ajax style="margin:0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="pill">启用</button>
+        </form>
+        {% if not idp.has_records %}
+        <form method="post" action="{{ url_for('records.diaper_delete', sku_id=idp.sku.id) }}" data-ajax style="margin:0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="pill pill-danger">删除</button>
+        </form>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  {# ==================== 资产设置入口 ==================== #}
+  <button type="button" class="mini-act full" id="btnAssetSettings" data-open-dialog="assetSettingsDialog">
+    <svg class="ic" aria-hidden="true"><use href="#i-tune"/></svg>资产设置 · 转奶阶段：{{ '开' if milk_transition else '关' }} · 默认扣减
+  </button>
+  <p class="set-note">记录尿布选「使用了」时默认预选默认纸尿裤，可改选；喂配方奶在转奶阶段会显示奶粉选择，否则自动扣默认奶粉。近 7 天样本不足 3 天时剩余天数显示「—」。</p>
 </section>
+
+{# ==================== 资产设置弹层 ==================== #}
+<dialog class="sheet" id="assetSettingsDialog" aria-label="资产设置">
+  <div class="sheet-head">
+    <h3>资产设置</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <h4 class="ev-title" style="margin-top:0">转奶阶段</h4>
+  <p class="set-note">开启：喂奶记录选「奶粉」时选择本次扣哪款奶粉；关闭：自动扣默认奶粉。</p>
+  <form method="post" action="{{ url_for('records.asset_settings') }}" data-ajax style="margin:0">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="seg seg-two">
+      <button type="submit" name="transition" value="1" class="{{ 'on' if milk_transition else '' }}">转奶中</button>
+      <button type="submit" name="transition" value="0" class="{{ '' if milk_transition else 'on' }}">平时</button>
+    </div>
+  </form>
+
+  <h4 class="ev-title">默认扣减奶粉</h4>
+  {% if milk_products %}
+  <form method="post" action="{{ url_for('records.asset_settings') }}" data-ajax style="margin:0">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="pill-row">
+      {% for p in milk_products %}
+      <button type="submit" name="default_milk_id" value="{{ p.id }}" class="pill{{ ' on' if p.id == default_milk_id else '' }}">{{ p.name }}{% if p.stage %} · {{ p.stage }}{% endif %}</button>
+      {% endfor %}
+    </div>
+  </form>
+  {% else %}<p class="set-note">还没有在用的奶粉商品。</p>{% endif %}
+
+  <h4 class="ev-title">默认扣减纸尿裤</h4>
+  {% if diaper_products %}
+  <form method="post" action="{{ url_for('records.asset_settings') }}" data-ajax style="margin:0">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="pill-row">
+      {% for p in diaper_products %}
+      <button type="submit" name="default_diaper_id" value="{{ p.id }}" class="pill{{ ' on' if p.id == default_diaper_id else '' }}">{{ p.name }}</button>
+      {% endfor %}
+    </div>
+  </form>
+  {% else %}<p class="set-note">还没有在用的纸尿裤商品。</p>{% endif %}
+</dialog>
+
+{# ==================== 新增奶粉弹层 ==================== #}
+<dialog class="sheet" id="milkNewDialog" aria-label="添加奶粉">
+  <div class="sheet-head">
+    <h3>添加奶粉</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <form method="post" action="{{ url_for('records.milk_new') }}" data-ajax>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field-row">
+      <label class="f-label" for="mnName">名称</label>
+      <input type="text" id="mnName" name="name" maxlength="40" placeholder="品牌 + 系列，如 爱他美卓萃" required autocomplete="off">
+    </div>
+    <div class="field-row">
+      <span class="f-label">段位</span>
+      <div class="pill-row stage-pick" id="mnStagePick" data-target="mnStage">
+        {% for st in milk_stages %}<button type="button" class="pill" data-stage="{{ st }}">{{ st }}</button>{% endfor %}
+      </div>
+      <input type="hidden" id="mnStage" name="stage" value="">
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="mnGrams">每罐</label>
+      <input type="number" id="mnGrams" name="can_grams" inputmode="decimal" min="1" max="5000" step="0.1" value="800" placeholder="默认 800">
+      <span class="f-unit">g</span>
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="mnCans">罐数</label>
+      <input type="number" id="mnCans" name="cans" inputmode="numeric" min="0" max="50" step="1" value="1" placeholder="默认 1">
+      <span class="f-unit">罐</span>
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="mnPrice">每罐价</label>
+      <input type="number" id="mnPrice" name="price" inputmode="decimal" min="0" step="0.01" placeholder="可空">
+      <span class="f-unit">元/罐</span>
+    </div>
+    <p class="set-note">添加时按罐数直接入库（默认 1 罐，0 = 先建商品暂不囤货）；冲调规则默认每 30 ml = 1 勺 = 4.5 g，开罐建议 28 天、预警阈值等添加后可在「商品设置」里改。</p>
+    <button type="submit" class="btn btn-milk">添加奶粉</button>
+  </form>
+</dialog>
+
+{# ==================== 新增纸尿裤弹层 ==================== #}
+<dialog class="sheet" id="diaperNewDialog" aria-label="添加纸尿裤">
+  <div class="sheet-head">
+    <h3>添加纸尿裤</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <form method="post" action="{{ url_for('records.diaper_new') }}" data-ajax>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field-row">
+      <label class="f-label" for="dnName">名称</label>
+      <input type="text" id="dnName" name="name" maxlength="30" placeholder="品牌 + 型号，如 一级帮 S 码" required autocomplete="off">
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="dnPack">每包</label>
+      <input type="number" id="dnPack" name="pieces_per_pack" inputmode="numeric" min="1" max="999" step="1" placeholder="如 66" required>
+      <span class="f-unit">片/包</span>
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="dnPrice">每包价</label>
+      <input type="number" id="dnPrice" name="price" inputmode="decimal" min="0" step="0.01" placeholder="可空">
+      <span class="f-unit">元/包</span>
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="dnLow">预警</label>
+      <input type="number" id="dnLow" name="low_days_threshold" inputmode="numeric" min="1" max="60" step="1" value="3" required>
+      <span class="f-unit">天</span>
+    </div>
+    <p class="set-note">按整包计价：每片成本由 每包价 ÷ 每包片数 折算；添加后先囤货入库再记录使用。</p>
+    <button type="submit" class="btn btn-diaper">添加纸尿裤</button>
+  </form>
+</dialog>
+
+{# ==================== 奶粉商品：详情 / 入库 / 校准 / 设置 ==================== #}
+{% for m in milks %}
+{% set a = m.asset %}
+{% set p = m.product %}
+{% set mid = p.id %}
+<dialog class="sheet" id="milkDetail-{{ mid }}" aria-label="{{ a.name }} 详情">
+  <div class="sheet-head">
+    <h3>{{ a.name }}{% if a.stage %} · {{ a.stage }}{% endif %}</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <section class="hero-card milk">
+    <div class="hero-cap"><svg class="ic" aria-hidden="true"><use href="#i-bottle"/></svg>奶粉还够喝几天？{% if m.is_default %}<span class="pill-mini">默认扣减</span>{% endif %}</div>
+    <div class="hero-big {{ 'danger' if a.warn else 'milk' }}">约 {{ a.days_text }} <small>天</small></div>
+    <p class="hero-sub">总余 {{ a.cans_text }} 罐（{{ a.total_grams_text }} g）· 按近 7 天日均 {{ a.avg_text }} g 估算</p>
+  </section>
+  {% if a.shortage %}<p class="asset-warn">缺货：余量 {{ a.total_grams_text }} g，记得入库或校准</p>{% endif %}
+  {% if a.expired %}<p class="asset-warn">开罐已超期 {{ -a.shelf_left }} 天</p>{% elif a.near_expiry and a.opened %}<p class="asset-warn">当前罐还剩 {{ a.shelf_left }} 天到期</p>{% endif %}
+  {% if a.low_days %}<p class="asset-warn">剩余可用约 {{ a.days }} 天（≤ 预警 {{ a.low_days_threshold }} 天）</p>{% endif %}
+  {% if a.low_cans %}<p class="asset-warn">未开封仅剩 {{ a.sealed }} 罐（≤ {{ a.low_can_threshold }} 罐）</p>{% endif %}
+  <section class="asset-info">
+    <div><span>当前开罐</span><b>{{ a.current_grams_text }} g{% if a.opened %} · {{ a.opened_at_text }} 开罐{% endif %}</b></div>
+    <div><span>未开封</span><b>{{ a.sealed }} 罐 × {{ a.can_grams_text }} g</b></div>
+    <div><span>冲调规则</span><b>{{ a.scoop_rule_text }}</b></div>
+    <div><span>开罐期限</span><b>建议 {{ a.open_shelf_days }} 天{% if a.opened and a.shelf_left is not none %}（{{ '已超 ' ~ (-a.shelf_left) ~ ' 天' if a.expired else '剩 ' ~ a.shelf_left ~ ' 天' }}）{% endif %}</b></div>
+    <div><span>单价</span><b>{% if a.has_price %}{{ a.price_text }} / 罐（约 {{ a.per_scoop_text }} / 勺）{% else %}未填（隐藏金额）{% endif %}</b></div>
+    {% if a.has_price %}
+    <div><span>库存价值</span><b>{{ a.stock_value_text or '—' }}</b></div>
+    <div><span>本罐已耗</span><b>{{ a.current_can_spent_text or '—' }}</b></div>
+    {% endif %}
+    {% if a.spent_text %}<div><span>累计消耗</span><b>{{ a.spent_text }}</b></div>{% endif %}
+    <div><span>预警</span><b>未开封 ≤ {{ a.low_can_threshold }} 罐 · 可用 ≤ {{ a.low_days_threshold }} 天</b></div>
+  </section>
+  <div class="asset-actions two">
+    <button type="button" class="btn-asset primary-milk" data-open-dialog="milkIntake-{{ mid }}"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>囤货入库</button>
+    <button type="button" class="btn-asset ghost-milk" data-open-dialog="milkCalibrate-{{ mid }}">库存校准</button>
+  </div>
+  <div class="asset-actions two">
+    <form method="post" action="{{ url_for('records.milk_open', pid=mid) }}" data-ajax style="margin:0">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn-asset ghost-milk" style="width:100%">新开一罐</button>
+    </form>
+    {% if not m.is_default %}
+    <form method="post" action="{{ url_for('records.milk_set_default', pid=mid) }}" data-ajax style="margin:0">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn-asset ghost-milk" style="width:100%">设为默认</button>
+    </form>
+    {% else %}
+    <button type="button" class="btn-asset ghost-milk" disabled>已是默认扣减</button>
+    {% endif %}
+  </div>
+  <button type="button" class="mini-act full" data-open-dialog="milkSettings-{{ mid }}"><svg class="ic" aria-hidden="true"><use href="#i-tune"/></svg>商品设置（名称 / 克数 / 冲调 / 阈值）</button>
+  <div class="asset-actions two" style="margin-top:10px">
+    <form method="post" action="{{ url_for('records.milk_toggle', pid=mid) }}" data-ajax style="margin:0">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="mini-act" style="margin:0">停用（有流水只停用）</button>
+    </form>
+    {% if not m.events %}
+    <form method="post" action="{{ url_for('records.milk_delete', pid=mid) }}" data-ajax style="margin:0">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="mini-act danger" style="margin:0">删除商品</button>
+    </form>
+    {% endif %}
+  </div>
+  <h4 class="ev-title">消耗 / 库存流水</h4>
+  <ul class="ev-list">
+    {% for e in m.events %}
+    <li class="ev-row">
+      <span class="ev-time">{{ e.time_text }}</span>
+      <span class="ev-main"><b>{{ e.kind_label }}</b>{% if e.note %} · {{ e.note }}{% endif %}{% if e.record_by %} · {{ e.record_by }}{% endif %}</span>
+      <span class="ev-num {{ e.num_sign }}">{{ e.num_text }}{% if e.cost_text %} · {{ e.cost_text }}{% endif %}</span>
+    </li>
+    {% else %}
+    <li class="ev-empty">还没有流水，囤货入库或记录喂奶后会出现在这里。</li>
+    {% endfor %}
+  </ul>
+</dialog>
+
+<dialog class="sheet" id="milkIntake-{{ mid }}" aria-label="{{ a.name }} 囤货入库">
+  <div class="sheet-head">
+    <h3>{{ a.name }} · 囤货入库</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <form method="post" action="{{ url_for('records.milk_intake', pid=mid) }}" data-ajax>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field-row">
+      <label class="f-label" for="miCans-{{ mid }}">罐数</label>
+      <input type="number" id="miCans-{{ mid }}" name="cans" inputmode="numeric" min="1" max="50" step="1" value="1" required>
+      <span class="f-unit">罐</span>
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="miPrice-{{ mid }}">每罐价</label>
+      <input type="number" id="miPrice-{{ mid }}" name="price" inputmode="decimal" min="0" step="0.01" placeholder="可空" value="{{ '%.2f' % (p.price_cents / 100) if p.price_cents is not none else '' }}">
+      <span class="f-unit">元/罐</span>
+    </div>
+    <p class="set-note">每罐 {{ a.can_grams_text }} g；当前未开封 {{ a.sealed }} 罐。每罐价留空则界面隐藏金额。</p>
+    <button type="submit" class="btn btn-milk">确认入库</button>
+  </form>
+</dialog>
+
+<dialog class="sheet" id="milkCalibrate-{{ mid }}" aria-label="{{ a.name }} 库存校准">
+  <div class="sheet-head">
+    <h3>{{ a.name }} · 库存校准</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <form method="post" action="{{ url_for('records.milk_calibrate', pid=mid) }}" data-ajax>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p class="sheet-sub">漏记喂奶或对不上时，直接改成实际余量；差额会记入流水。</p>
+    <div class="field-row">
+      <label class="f-label" for="mcGrams-{{ mid }}">当前罐余量</label>
+      <input type="number" id="mcGrams-{{ mid }}" name="current_grams" inputmode="decimal" min="0" max="5000" step="0.1" value="{{ a.current_grams_text if a.current_grams > 0 else 0 }}" required>
+      <span class="f-unit">g</span>
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="mcSealed-{{ mid }}">未开封</label>
+      <input type="number" id="mcSealed-{{ mid }}" name="sealed_cans" inputmode="numeric" min="0" max="99" step="1" value="{{ a.sealed }}" required>
+      <span class="f-unit">罐</span>
+    </div>
+    <button type="submit" class="btn btn-milk">保存校准</button>
+  </form>
+</dialog>
+
+<dialog class="sheet" id="milkSettings-{{ mid }}" aria-label="{{ a.name }} 商品设置">
+  <div class="sheet-head">
+    <h3>{{ a.name }} · 商品设置</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <form method="post" action="{{ url_for('records.milk_settings', pid=mid) }}" data-ajax>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field-row">
+      <label class="f-label" for="msName-{{ mid }}">名称</label>
+      <input type="text" id="msName-{{ mid }}" name="name" maxlength="40" value="{{ a.name }}" required autocomplete="off">
+    </div>
+    <div class="field-row">
+      <span class="f-label">段位</span>
+      <div class="pill-row stage-pick" id="msStagePick-{{ mid }}" data-target="msStage-{{ mid }}">
+        {% for st in milk_stages %}<button type="button" class="pill" data-stage="{{ st }}">{{ st }}</button>{% endfor %}
+      </div>
+      <input type="hidden" id="msStage-{{ mid }}" name="stage" value="{{ a.stage }}">
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="msGrams-{{ mid }}">每罐</label>
+      <input type="number" id="msGrams-{{ mid }}" name="can_grams" inputmode="decimal" min="1" max="5000" step="0.1" value="{{ a.can_grams_text }}" placeholder="默认 800">
+      <span class="f-unit">g</span>
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="msPrice-{{ mid }}">每罐价</label>
+      <input type="number" id="msPrice-{{ mid }}" name="price" inputmode="decimal" min="0" step="0.01" placeholder="可空" value="{{ '%.2f' % (p.price_cents / 100) if p.price_cents is not none else '' }}">
+      <span class="f-unit">元/罐</span>
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="msScoopMl-{{ mid }}">每勺奶量</label>
+      <input type="number" id="msScoopMl-{{ mid }}" name="scoop_ml" inputmode="decimal" min="1" max="500" step="0.1" value="{{ p.scoop_ml }}" required>
+      <span class="f-unit">ml/勺</span>
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="msScoopG-{{ mid }}">每勺克数</label>
+      <input type="number" id="msScoopG-{{ mid }}" name="scoop_grams" inputmode="decimal" min="0.1" max="100" step="0.1" value="{{ p.scoop_grams }}" required>
+      <span class="f-unit">g/勺</span>
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="msOpenDays-{{ mid }}">开罐建议</label>
+      <input type="number" id="msOpenDays-{{ mid }}" name="open_shelf_days" inputmode="numeric" min="1" max="120" step="1" value="{{ a.open_shelf_days }}" required>
+      <span class="f-unit">天</span>
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="msWarnDays-{{ mid }}">临期预警</label>
+      <input type="number" id="msWarnDays-{{ mid }}" name="open_shelf_warn_days" inputmode="numeric" min="0" max="30" step="1" value="{{ a.open_shelf_warn_days }}" required>
+      <span class="f-unit">天</span>
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="msLowCans-{{ mid }}">剩罐预警</label>
+      <input type="number" id="msLowCans-{{ mid }}" name="low_can_threshold" inputmode="numeric" min="0" max="50" step="1" value="{{ a.low_can_threshold }}" required>
+      <span class="f-unit">罐</span>
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="msLowDays-{{ mid }}">天数预警</label>
+      <input type="number" id="msLowDays-{{ mid }}" name="low_days_threshold" inputmode="numeric" min="1" max="90" step="1" value="{{ a.low_days_threshold }}" required>
+      <span class="f-unit">天</span>
+    </div>
+    <p class="set-note">扣减规则：每勺 ml 与每勺克数用于把奶量折算成勺数（不足 1 勺按 1 勺向上取整）；改价不影响历史流水。</p>
+    <button type="submit" class="btn btn-milk">保存设置</button>
+  </form>
+</dialog>
+{% endfor %}
+
+{# ==================== 纸尿裤商品：详情 / 入库 / 校准 / 设置 ==================== #}
+{% for d in diapers %}
+{% set a = d.asset %}
+{% set p = d.sku %}
+{% set did = p.id %}
+<dialog class="sheet" id="diaperDetail-{{ did }}" aria-label="{{ a.name }} 详情">
+  <div class="sheet-head">
+    <h3>{{ a.name }}</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <section class="hero-card diaper">
+    <div class="hero-cap"><svg class="ic" aria-hidden="true"><use href="#i-diaper"/></svg>纸尿裤还够用几天？{% if d.is_default %}<span class="pill-mini">默认扣减</span>{% endif %}</div>
+    <div class="hero-big {{ 'danger' if a.low_days or a.pieces <= 0 else 'diaper' }}">
+      {% if a.pieces <= 0 %}缺 {{ a.shortage }} <small>片</small>{% else %}约 {{ a.days_text }} <small>天</small>{% endif %}
+    </div>
+    <p class="hero-sub">总余 {{ a.pieces }} 片 · 按近 7 天日均 {{ a.avg_text }} 片估算</p>
+  </section>
+  <section class="asset-info">
+    <div><span>近 7 天已用</span><b>{{ a.used7 }} 片</b></div>
+    <div><span>日均消耗</span><b>{{ a.avg_text }} 片</b></div>
+    <div><span>单价</span><b>{% if a.has_price %}{{ a.pack_price_text }} / 包（约 {{ a.per_piece_text }} / 片）{% else %}未填（隐藏金额）{% endif %}</b></div>
+    {% if a.has_price %}<div><span>库存价值</span><b>{{ a.stock_value_text or '—' }}</b></div>{% endif %}
+    {% if a.spent_text %}<div><span>累计消耗</span><b>{{ a.spent_text }}</b></div>{% endif %}
+    <div><span>天数预警</span><b>≤ {{ a.threshold }} 天</b></div>
+  </section>
+  <div class="asset-actions two">
+    <button type="button" class="btn-asset primary-diaper" data-open-dialog="diaperIntake-{{ did }}"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>囤货入库</button>
+    <button type="button" class="btn-asset ghost-diaper" data-open-dialog="diaperCalibrate-{{ did }}">库存校准</button>
+  </div>
+  {% if not d.is_default %}
+  <form method="post" action="{{ url_for('records.diaper_set_default', sku_id=did) }}" data-ajax style="margin:0">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="mini-act full"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>设为默认扣减</button>
+  </form>
+  {% endif %}
+  <button type="button" class="mini-act full" data-open-dialog="diaperSettings-{{ did }}"><svg class="ic" aria-hidden="true"><use href="#i-tune"/></svg>商品设置（名称 / 每包片数 / 每包价 / 阈值）</button>
+  <div class="asset-actions two" style="margin-top:10px">
+    <form method="post" action="{{ url_for('records.diaper_toggle', sku_id=did) }}" data-ajax style="margin:0">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="mini-act" style="margin:0">停用（有流水只停用）</button>
+    </form>
+    {% if not d.events %}
+    <form method="post" action="{{ url_for('records.diaper_delete', sku_id=did) }}" data-ajax style="margin:0">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="mini-act danger" style="margin:0">删除商品</button>
+    </form>
+    {% endif %}
+  </div>
+  <h4 class="ev-title">库存流水</h4>
+  <ul class="ev-list">
+    {% for e in d.events %}
+    <li class="ev-row">
+      <span class="ev-time">{{ e.time_text }}</span>
+      <span class="ev-main"><b>{{ e.kind_label }}</b>{% if e.note %} · {{ e.note }}{% endif %}{% if e.record_by %} · {{ e.record_by }}{% endif %}</span>
+      <span class="ev-num {{ 'in' if e.pieces > 0 else 'out' }}">{{ e.pieces_text }} 片{% if e.price_text %} · {{ e.price_text }}{% endif %}</span>
+    </li>
+    {% else %}
+    <li class="ev-empty">还没有流水，入库或记录尿布后会出现在这里。</li>
+    {% endfor %}
+  </ul>
+</dialog>
+
+<dialog class="sheet dp-intake-dialog" id="diaperIntake-{{ did }}" aria-label="{{ a.name }} 囤货入库">
+  <div class="sheet-head">
+    <h3>{{ a.name }} · 囤货入库</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <form method="post" action="{{ url_for('records.diaper_intake', sku_id=did) }}" data-ajax>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field-row">
+      <label class="f-label" for="diPacks-{{ did }}">包数</label>
+      <input type="number" id="diPacks-{{ did }}" name="packs" class="js-dp-packs" inputmode="numeric" min="1" max="99" step="1" value="1" required>
+      <span class="f-unit">包</span>
+    </div>
+    <div class="pill-row">
+      <button type="button" class="pill js-dp-quick" data-set="1">1 包</button>
+      <button type="button" class="pill js-dp-quick" data-set="2">2 包</button>
+      <button type="button" class="pill js-dp-quick" data-set="3">3 包</button>
+      <button type="button" class="pill js-dp-quick" data-set="4">4 包</button>
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="diPieces-{{ did }}">每包</label>
+      <input type="number" id="diPieces-{{ did }}" name="pieces_per_pack" class="js-dp-packpieces" inputmode="numeric" min="1" max="999" step="1" placeholder="如 66" value="{{ p.pieces_per_pack if p.pieces_per_pack else '' }}" required>
+      <span class="f-unit">片/包</span>
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="diPrice-{{ did }}">每包价</label>
+      <input type="number" id="diPrice-{{ did }}" name="price" class="js-dp-price" inputmode="decimal" min="0" step="0.01" placeholder="可空" value="{{ '%.2f' % (p.pack_price_cents / 100) if p.pack_price_cents is not none else '' }}">
+      <span class="f-unit">元/包</span>
+    </div>
+    <p class="set-note js-dp-preview">填写包数和每包片数后自动算总片数。</p>
+    <p class="set-note">当前 {{ a.pieces }} 片；每包片数与包价会存为这款商品的设置；每包价留空时界面隐藏金额。</p>
+    <button type="submit" class="btn btn-diaper">确认入库</button>
+  </form>
+</dialog>
+
+<dialog class="sheet" id="diaperCalibrate-{{ did }}" aria-label="{{ a.name }} 库存校准">
+  <div class="sheet-head">
+    <h3>{{ a.name }} · 库存校准</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <form method="post" action="{{ url_for('records.diaper_calibrate', sku_id=did) }}" data-ajax>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p class="sheet-sub">漏记尿布或实际余片对不上时，直接改当前总余片数；差额会记入库存流水。</p>
+    <div class="field-row">
+      <label class="f-label" for="dcPieces-{{ did }}">当前余片</label>
+      <input type="number" id="dcPieces-{{ did }}" name="pieces" inputmode="numeric" min="0" max="9999" step="1" value="{{ a.pieces if a.pieces > 0 else 0 }}" required>
+      <span class="f-unit">片</span>
+    </div>
+    <button type="submit" class="btn btn-diaper">保存校准</button>
+  </form>
+</dialog>
+
+<dialog class="sheet" id="diaperSettings-{{ did }}" aria-label="{{ a.name }} 商品设置">
+  <div class="sheet-head">
+    <h3>{{ a.name }} · 商品设置</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <form method="post" action="{{ url_for('records.diaper_settings', sku_id=did) }}" data-ajax>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field-row">
+      <label class="f-label" for="dsName-{{ did }}">名称</label>
+      <input type="text" id="dsName-{{ did }}" name="name" maxlength="30" value="{{ a.name }}" required autocomplete="off" enterkeyhint="done">
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="dsPieces-{{ did }}">每包</label>
+      <input type="number" id="dsPieces-{{ did }}" name="pieces_per_pack" inputmode="numeric" min="1" max="999" step="1" placeholder="如 66" value="{{ p.pieces_per_pack if p.pieces_per_pack else '' }}" required>
+      <span class="f-unit">片/包</span>
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="dsPrice-{{ did }}">每包价</label>
+      <input type="number" id="dsPrice-{{ did }}" name="price" inputmode="decimal" min="0" step="0.01" placeholder="可空" value="{{ '%.2f' % (p.pack_price_cents / 100) if p.pack_price_cents is not none else '' }}">
+      <span class="f-unit">元/包</span>
+    </div>
+    <div class="field-row">
+      <label class="f-label" for="dsLow-{{ did }}">预警</label>
+      <input type="number" id="dsLow-{{ did }}" name="low_days_threshold" inputmode="numeric" min="1" max="60" step="1" value="{{ p.low_days_threshold }}" required>
+      <span class="f-unit">天</span>
+    </div>
+    <p class="set-note">按整包填：每包片数看包装，每包价即一包多少钱；每片成本由系统折算。换品牌 / 换型号改这几项即可，历史流水保留当时单价。</p>
+    <button type="submit" class="btn btn-diaper">保存设置</button>
+  </form>
+</dialog>
+{% endfor %}
 {% endblock %}

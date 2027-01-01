@@ -1,12 +1,13 @@
-"""M2 记录与健康模块：喂奶 / 睡眠 / 排泄 / 生长 / 疫苗 / 用药 + 首页站内提醒。
+"""M2 记录与健康模块：喂奶 / 睡眠 / 尿布 / 生长 / 疫苗 / 用药 + 首页站内提醒 + 纸尿裤资产。
 
 页面（服务端渲染）：
     /              记录页（今天；?date=YYYY-MM-DD 查看历史）
-    /health        健康页（?view=growth|vax|med）
-    /stats         统计页（资产库切片前的占位）
+    /health        健康页（?view=growth|vax|med|temp）
+    /stats         统计页（资产库：奶粉 / 纸尿裤多商品、默认扣减、转奶阶段、成本、预警）
 
 动作（POST 表单 + 重定向，刚保存的记录可在 toast 里撤销）：
-    喂奶 / 睡眠 / 排泄 / 生长的增删改，用药与用药提醒，疫苗接种记录，宝宝生日，撤销入口。
+    喂奶 / 睡眠 / 尿布 / 生长 / 体温的增删改，纸尿裤入库与校准与设置，
+    用药与用药提醒，疫苗接种记录，宝宝生日，撤销入口。
 时间：库内一律 UTC ISO 8601；表单提交的本地时间用 Asia/Shanghai 的 YYYY-MM-DDTHH:MM。
 """
 
@@ -28,18 +29,73 @@ from flask import (
 )
 
 from .db import get_db, utc_now
-from .helpers import safe_next, to_shanghai
+from .helpers import get_setting, safe_next, set_setting, to_shanghai
 
 bp = Blueprint("records", __name__)
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 
-# 喂奶类型 / 排泄类型 / 生长指标（与 schema 注释一致）
+# 喂奶类型 / 尿布字段 / 生长指标（与 schema 注释一致）
 FEED_TYPES = {"breast_milk": "母乳", "formula": "奶粉"}
-DIAPER_KINDS = {"poop": "大便", "piss": "小便", "both": "大便 + 小便"}
-DIAPER_AMOUNTS = ("少", "中", "多")
-DIAPER_CONSISTENCIES = ("稀", "糊状", "成形")
-DIAPER_COLORS = ("黄", "绿", "棕", "其他")
+# 尿布：排泄与状态（湿 / 脏 / 混合）
+DIAPER_STATUS = {"wet": "小便 · 湿", "dirty": "大便 · 脏", "mixed": "小便+大便 · 混合"}
+DIAPER_STATUS_SHORT = {"wet": "湿", "dirty": "脏", "mixed": "混合"}
+# 尿布：尿色（仅「湿」）
+URINE_COLORS = {"normal": "正常", "yellow": "黄色", "red": "红色", "tea": "茶色", "milky": "乳白色"}
+# 尿布：便色（「脏」/「混合」），DOTS 为界面圆点色值
+STOOL_COLORS = {
+    "golden": "金黄",
+    "yellow_green": "黄绿",
+    "brown_yellow": "棕黄",
+    "brown": "棕褐",
+    "brown_green": "棕绿",
+    "dark_green": "深绿",
+    "black": "墨绿/黑",
+    "dark_red": "暗红",
+    "gray_white": "灰白",
+    "green": "绿色",
+}
+STOOL_COLOR_DOTS = {
+    "golden": "#E3B341",
+    "yellow_green": "#B7B23C",
+    "brown_yellow": "#BE8E3E",
+    "brown": "#8A5A2B",
+    "brown_green": "#7C7B3B",
+    "dark_green": "#3E6B36",
+    "black": "#2C2C2C",
+    "dark_red": "#8E2E2E",
+    "gray_white": "#D8D5CB",
+    "green": "#4E8B3F",
+}
+# 尿布：大便性状（单选，仅「脏」/「混合」，默认软条状）
+DIAPER_CONSISTENCIES = {
+    "watery": "稀糊状",
+    "egg_soup": "蛋花汤样",
+    "thick": "粘稠",
+    "soft_strip": "软条状",
+    "hard": "干硬",
+    "pellet": "羊粪蛋",
+    "tarry": "柏油样",
+    "soft": "软",
+}
+# 尿布：大便内容物（多选，仅「脏」/「混合」，默认不选）
+DIAPER_CONTENTS = {"curd": "奶瓣", "bubble": "泡沫", "mucus": "粘液", "blood": "带血", "sour": "酸臭"}
+# 尿布：事件（多选，仅「使用了」）
+DIAPER_EVENTS = {"leak_piss": "漏尿", "leak_poop": "漏便"}
+# 纸尿裤：流水类型中文
+DIAPER_EVENT_KINDS = {"stock_in": "囤货入库", "consume": "记录扣减", "calibrate": "库存校准"}
+# 纸尿裤：入库 / 校准片数上限（防误输入）
+DIAPER_PIECES_MAX = 9999
+# 奶粉段位（单选，可不选）
+MILK_STAGES = ("1段", "2段", "3段")
+# 奶粉每罐克数默认值（表单留空时后端也按此落库）
+MILK_CAN_GRAMS_DEFAULT = 800.0
+# 奶粉：流水类型中文
+MILK_EVENT_KINDS = {"stock_in": "囤货入库", "open": "新开一罐", "consume": "喂奶扣减", "calibrate": "库存校准"}
+# 资产库设置键（settings 表）
+SETTING_MILK_TRANSITION = "milk_transition"     # 转奶阶段开关：1=开 / 0=关
+SETTING_DEFAULT_MILK = "default_milk_id"        # 默认扣减奶粉商品 id
+SETTING_DEFAULT_DIAPER = "default_diaper_id"    # 默认扣减纸尿裤商品 id
 MED_INTERVALS = (4, 6, 8, 12, 24)
 MED_QUICK = ("布洛芬混悬液", "对乙酰氨基酚滴剂", "维生素D3滴剂", "益生菌", "西甲硅油")
 GROWTH_METRICS = {
@@ -47,6 +103,7 @@ GROWTH_METRICS = {
     "height": {"key": "height", "label": "身长", "unit": "cm", "field": "height_cm"},
     "head": {"key": "head", "label": "头围", "unit": "cm", "field": "head_cm"},
 }
+TEMP_METHODS = ("耳温", "额温", "腋温", "肛温", "口温")
 
 # 国家免疫规划程序（2021 年版）内置 22 剂：id / 月龄标签 / 应种月龄 / 名称 / 剂次
 VAX_PROGRAM = [
@@ -81,6 +138,7 @@ UNDO_DELETE_TABLES = {
     "sleep_sessions",
     "diaper_logs",
     "growth_logs",
+    "temp_logs",
     "med_logs",
     "vaccine_records",
     "med_reminders",
@@ -154,6 +212,12 @@ def _local_date(utc_iso: str | None) -> date | None:
     """UTC 时间 → 上海时区日期。"""
     dt = _local_dt(utc_iso)
     return dt.date() if dt else None
+
+
+def _is_night_feed(utc_iso: str | None) -> bool:
+    """是否夜奶：上海本地时间 00:00–06:00（含 00:00，不含 06:00）。"""
+    dt = _local_dt(utc_iso)
+    return dt is not None and dt.hour < 6
 
 
 def _day_bounds_utc(day: date) -> tuple[str, str]:
@@ -475,6 +539,583 @@ def _sleep_overlap_ms(row, day_start_dt: datetime, day_end_dt: datetime) -> floa
     return max(0.0, (hi - lo).total_seconds() * 1000)
 
 
+# ------------------------------------------------------------
+# 尿布与纸尿裤资产（单商品、单一总库存）
+# ------------------------------------------------------------
+def _csv_pick(raw: str | None, allowed: dict) -> list[str]:
+    """把逗号分隔的多选值拆成合法且去重的键列表（非法值直接丢弃）。"""
+    out: list[str] = []
+    for part in (raw or "").split(","):
+        key = part.strip()
+        if key in allowed and key not in out:
+            out.append(key)
+    return out
+
+
+def _diaper_color_label(status: str, color: str) -> str:
+    """按排泄状态取颜色中文：湿查尿色，脏 / 混合查便色。"""
+    table = URINE_COLORS if status == "wet" else STOOL_COLORS
+    return table.get(color or "", "")
+
+
+def _diaper_display(r) -> dict:
+    """把一行 diaper_logs 转成时间线与展示用的字段（标签、详情、标签列表）。"""
+    status = r["status"]
+    label = DIAPER_STATUS.get(status, "尿布")
+    parts: list[str] = []
+    color_label = _diaper_color_label(status, r["color"] or "")
+    if color_label:
+        parts.append(color_label)
+    if status != "wet":
+        cons_label = DIAPER_CONSISTENCIES.get(r["consistency"] or "", "")
+        if cons_label:
+            parts.append(cons_label)
+        contents = [DIAPER_CONTENTS[k] for k in _csv_pick(r["contents"], DIAPER_CONTENTS)]
+        if contents:
+            parts.append("、".join(contents))
+    used = bool(r["used_diaper"])
+    event_labels = [DIAPER_EVENTS[k] for k in _csv_pick(r["events"], DIAPER_EVENTS)] if used else []
+    return {
+        "label": label,
+        "details": " · ".join(parts),
+        "event_labels": event_labels,
+        "used": used,
+        "used_text": "1" if used else "0",
+    }
+
+
+def _diaper_products(db=None, include_inactive: bool = False):
+    """纸尿裤商品列表（默认只取在用，按 id 升序）。"""
+    db = db or get_db()
+    sql = "SELECT * FROM diaper_skus"
+    if not include_inactive:
+        sql += " WHERE active = 1"
+    sql += " ORDER BY id"
+    return db.execute(sql).fetchall()
+
+
+def _diaper_by_id(db, sku_id):
+    """按 id 取纸尿裤商品；不存在返回 None。"""
+    try:
+        sid = int(sku_id)
+    except (TypeError, ValueError):
+        return None
+    return db.execute("SELECT * FROM diaper_skus WHERE id = ?", (sid,)).fetchone()
+
+
+def _default_diaper(db=None, create: bool = True):
+    """默认扣减的纸尿裤商品：设置里指向的在用商品 → 首款在用 →（create 时）自动建默认「纸尿裤」。
+
+    非在用商品被停用后，若设置里还指着它，会自动改指第一款在用商品。
+    """
+    db = db or get_db()
+    rows = _diaper_products(db)
+    if not rows and create:
+        now = utc_now()
+        cur = db.execute(
+            "INSERT INTO diaper_skus (name, pieces_per_pack, low_days_threshold, active, created_at, updated_at) "
+            "VALUES ('纸尿裤', 0, 3, 1, ?, ?)",
+            (now, now),
+        )
+        db.commit()
+        rows = _diaper_products(db)
+    if not rows:
+        return None
+    ids = [r["id"] for r in rows]
+    cur_raw = get_setting(SETTING_DEFAULT_DIAPER) or ""
+    try:
+        cur_id = int(cur_raw)
+    except ValueError:
+        cur_id = None
+    if cur_id in ids:
+        return next(r for r in rows if r["id"] == cur_id)
+    pick = rows[0]
+    set_setting(SETTING_DEFAULT_DIAPER, str(pick["id"]))
+    db.commit()
+    return pick
+
+
+def _ensure_diaper_sku(db=None):
+    """兼容旧调用：取默认扣减的纸尿裤商品（等价于 _default_diaper）。"""
+    return _default_diaper(db, create=True)
+
+
+def _diaper_balance(db, sku_id: int) -> int:
+    """某纸尿裤商品当前总余片（流水求和，允许为负）。"""
+    row = db.execute(
+        "SELECT COALESCE(SUM(pieces), 0) AS n FROM diaper_events WHERE sku_id = ?", (sku_id,)
+    ).fetchone()
+    return int(row["n"] or 0)
+
+
+def _yuan(cents: int) -> str:
+    """分 → 人民币展示字符串（去掉多余的小数 0）。"""
+    text = f"{cents / 100:.2f}"
+    if text.endswith("0"):
+        text = text[:-1]
+    if text.endswith(".0"):
+        text = text[:-2]
+    return "¥" + text
+
+
+def _price_cents_from_form(raw: str | None) -> int | None:
+    """读取「元 / 片」单价文本 → 分（空 → None）；非法抛 ValueError。"""
+    text = (raw or "").strip()
+    if text == "":
+        return None
+    try:
+        val = float(text)
+    except ValueError as exc:
+        raise ValueError("单价格式不对") from exc
+    if not math.isfinite(val) or val < 0 or val > 9999:
+        raise ValueError("单价超出范围")
+    return int(round(val * 100))
+
+
+def _per_piece_cents(pack_price_cents: int | None, pieces_per_pack: int | None) -> int | None:
+    """每包价格 ÷ 每包片数 → 每片成本（分，四舍五入）；缺一项返回 None。"""
+    if pack_price_cents is None or not pieces_per_pack or pieces_per_pack <= 0:
+        return None
+    return int(round(pack_price_cents / pieces_per_pack))
+
+
+def _diaper_asset(db, sku) -> dict:
+    """计算纸尿裤资产指标：余片、近 7 天已用与日均、剩余天数、预警、成本。"""
+    pieces = _diaper_balance(db, sku["id"])
+    today = _today_local()
+    start_utc, _ = _day_bounds_utc(today - timedelta(days=6))
+    _, end_utc = _day_bounds_utc(today)
+    # 近 7 天只统计「使用了尿布」的记录（与扣减口径一致）
+    rows = db.execute(
+        "SELECT time FROM diaper_logs WHERE used_diaper = 1 AND time >= ? AND time < ?",
+        (start_utc, end_utc),
+    ).fetchall()
+    used7 = len(rows)
+    sample_days = len({_local_date(r["time"]) for r in rows})
+    avg_daily = round(used7 / 7, 1) if sample_days >= 3 else None
+    if avg_daily:
+        days = max(0, int(math.floor(pieces / avg_daily))) if pieces > 0 else 0
+    else:
+        days = None
+    threshold = int(sku["low_days_threshold"] or 3)
+    low_days = days is not None and days <= threshold
+    pack_price_cents = sku["pack_price_cents"]
+    pieces_per_pack = int(sku["pieces_per_pack"] or 0)
+    price_cents = _per_piece_cents(pack_price_cents, pieces_per_pack)
+    has_price = price_cents is not None
+    stock_value_text = _yuan(pieces * price_cents) if has_price and pieces > 0 else ""
+    spent_row = db.execute(
+        "SELECT COALESCE(SUM(-pieces * unit_price_cents), 0) AS n FROM diaper_events "
+        "WHERE sku_id = ? AND kind = 'consume' AND unit_price_cents IS NOT NULL",
+        (sku["id"],),
+    ).fetchone()
+    spent_cents = int(spent_row["n"] or 0)
+    pct = 0
+    if pieces > 0:
+        # 进度条：当前余片占「当前余片 + 近 7 天已用」的比例，直观看到消耗水位
+        total_ref = pieces + used7
+        pct = int(round(pieces / total_ref * 100)) if total_ref > 0 else 0
+    return {
+        "sku_id": sku["id"],
+        "name": sku["name"] or "纸尿裤",
+        "pieces": pieces,
+        "balance_text": f"{pieces} 片",
+        "shortage": -pieces if pieces < 0 else 0,
+        "used7": used7,
+        "sample_days": sample_days,
+        "avg_daily": avg_daily,
+        "avg_text": _fmt_num(avg_daily) if avg_daily is not None else "—",
+        "days": days,
+        "days_text": str(days) if days is not None else "—",
+        "low_days": low_days,
+        "threshold": threshold,
+        "has_price": has_price,
+        "pack_price_text": _yuan(pack_price_cents) if has_price else "",
+        "per_piece_text": f"¥{pack_price_cents / pieces_per_pack / 100:.2f}" if has_price else "",
+        "pieces_per_pack": pieces_per_pack,
+        "stock_value_text": stock_value_text,
+        "spent_text": _yuan(spent_cents) if spent_cents else "",
+        "pct": pct,
+    }
+
+
+def _diaper_event_rows(db, sku_id: int, limit: int = 30) -> list[dict]:
+    """纸尿裤流水（最近 limit 条，含入库 / 扣减 / 校准）。"""
+    out = []
+    for e in db.execute(
+        "SELECT * FROM diaper_events WHERE sku_id = ? ORDER BY time DESC, id DESC LIMIT ?",
+        (sku_id, limit),
+    ).fetchall():
+        row = dict(e)
+        row["kind_label"] = DIAPER_EVENT_KINDS.get(row["kind"], row["kind"])
+        row["time_text"] = f"{_rel_day_of_utc(row['time'])} {_hhmm(row['time'])}"
+        p = int(row["pieces"] or 0)
+        row["pieces_text"] = f"+{p}" if p > 0 else str(p)
+        row["price_text"] = _yuan(row["unit_price_cents"]) if row["unit_price_cents"] is not None else ""
+        out.append(row)
+    return out
+
+
+# ------------------------------------------------------------
+# 奶粉资产：多款商品、每款独立库存（当前开罐罐 + 未开封罐）
+# ------------------------------------------------------------
+def _milk_products(db=None, include_inactive: bool = False):
+    """奶粉商品列表（默认只取在用，按 id 升序）。"""
+    db = db or get_db()
+    sql = "SELECT * FROM milk_products"
+    if not include_inactive:
+        sql += " WHERE active = 1"
+    sql += " ORDER BY id"
+    return db.execute(sql).fetchall()
+
+
+def _milk_by_id(db, product_id):
+    """按 id 取奶粉商品；不存在返回 None。"""
+    try:
+        pid = int(product_id)
+    except (TypeError, ValueError):
+        return None
+    return db.execute("SELECT * FROM milk_products WHERE id = ?", (pid,)).fetchone()
+
+
+def _default_milk(db=None):
+    """默认扣减的奶粉商品：设置指向的在用商品 → 第一款在用；没有任何在用商品时返回 None。"""
+    db = db or get_db()
+    rows = _milk_products(db)
+    if not rows:
+        return None
+    ids = [r["id"] for r in rows]
+    cur_raw = get_setting(SETTING_DEFAULT_MILK) or ""
+    try:
+        cur_id = int(cur_raw)
+    except ValueError:
+        cur_id = None
+    if cur_id in ids:
+        return next(r for r in rows if r["id"] == cur_id)
+    pick = rows[0]
+    set_setting(SETTING_DEFAULT_MILK, str(pick["id"]))
+    db.commit()
+    return pick
+
+
+def _milk_transition(db=None) -> bool:
+    """当前是否处于转奶阶段（转奶阶段喂奶时手动选奶粉，否则扣默认款）。"""
+    if db is not None:
+        row = db.execute("SELECT value FROM settings WHERE key = ?", (SETTING_MILK_TRANSITION,)).fetchone()
+        return bool(row and row["value"] == "1")
+    return get_setting(SETTING_MILK_TRANSITION) == "1"
+
+
+def _milk_total_grams(db, product) -> float:
+    """某款奶粉总余量（克）= 当前开罐余量 + 未开封罐数 × 每罐克数；可为负（缺口）。"""
+    can_grams = float(product["can_grams"] or 0)
+    sealed = db.execute(
+        "SELECT COUNT(*) AS n FROM milk_cans WHERE product_id = ? AND status = 'sealed'", (product["id"],)
+    ).fetchone()["n"]
+    opened = db.execute(
+        "SELECT remaining_grams FROM milk_cans WHERE product_id = ? AND status = 'opened' ORDER BY opened_at DESC, id DESC LIMIT 1",
+        (product["id"],),
+    ).fetchone()
+    current = float(opened["remaining_grams"]) if opened else 0.0
+    return round(sealed * can_grams + current, 2)
+
+
+def _milk_asset(db, p) -> dict:
+    """计算某款奶粉的资产指标：余量、当前罐、近 7 天日均与剩余天数、开罐临期、成本、预警。"""
+    can_grams = float(p["can_grams"] or 0)
+    sealed = db.execute(
+        "SELECT COUNT(*) AS n FROM milk_cans WHERE product_id = ? AND status = 'sealed'", (p["id"],)
+    ).fetchone()["n"]
+    opened = db.execute(
+        "SELECT * FROM milk_cans WHERE product_id = ? AND status = 'opened' ORDER BY opened_at DESC, id DESC LIMIT 1",
+        (p["id"],),
+    ).fetchone()
+    current_grams = float(opened["remaining_grams"]) if opened else 0.0
+    total_grams = round(sealed * can_grams + current_grams, 2)
+    today = _today_local()
+    start_utc, _ = _day_bounds_utc(today - timedelta(days=6))
+    _, end_utc = _day_bounds_utc(today)
+    evs = db.execute(
+        "SELECT time, grams FROM milk_events WHERE product_id = ? AND kind = 'consume' AND time >= ? AND time < ?",
+        (p["id"], start_utc, end_utc),
+    ).fetchall()
+    used7 = round(sum(float(e["grams"] or 0) for e in evs), 1)
+    sample_days = len({_local_date(e["time"]) for e in evs})
+    avg_daily = round(used7 / 7, 1) if sample_days >= 3 else None
+    if avg_daily:
+        days = max(0, int(math.floor(total_grams / avg_daily))) if total_grams > 0 else 0
+    else:
+        days = None
+    low_days = days is not None and days <= int(p["low_days_threshold"] or 3)
+    low_cans = sealed <= int(p["low_can_threshold"] or 0)
+    shelf_left = None
+    near_expiry = False
+    expired = False
+    if opened is not None and opened["opened_at"]:
+        od = _local_date(opened["opened_at"])
+        if od:
+            shelf_left = int(p["open_shelf_days"] or 28) - (today - od).days
+            expired = shelf_left < 0
+            near_expiry = shelf_left <= int(p["open_shelf_warn_days"] or 3)
+    shortage = total_grams <= 0
+    warn = shortage or low_days or low_cans or near_expiry or expired
+    price_cents = p["price_cents"]
+    has_price = price_cents is not None
+    per_scoop_text = ""
+    if has_price and can_grams > 0:
+        per_scoop_text = f"¥{price_cents / can_grams * float(p['scoop_grams'] or 0) / 100:.2f}"
+    stock_value_text = _yuan(int(round(total_grams / can_grams * price_cents))) if has_price and can_grams > 0 and total_grams > 0 else ""
+    spent_row = db.execute(
+        "SELECT COALESCE(SUM(cost_cents), 0) AS n FROM milk_events WHERE product_id = ? AND kind = 'consume' AND cost_cents IS NOT NULL",
+        (p["id"],),
+    ).fetchone()
+    spent_cents = int(spent_row["n"] or 0)
+    current_can_spent_text = ""
+    if opened is not None and has_price and can_grams > 0:
+        consumed = max(0.0, can_grams - current_grams)
+        current_can_spent_text = _yuan(int(round(consumed / can_grams * price_cents)))
+    pct = int(round(max(0.0, min(1.0, current_grams / can_grams)) * 100)) if can_grams > 0 else 0
+    cans_equiv = round(total_grams / can_grams, 1) if can_grams > 0 else 0
+    return {
+        "product": p,
+        "name": p["name"],
+        "stage": p["stage"] or "",
+        "can_grams": can_grams,
+        "can_grams_text": _fmt_num(can_grams),
+        "sealed": sealed,
+        "opened": dict(opened) if opened else None,
+        "current_grams": current_grams,
+        "current_grams_text": _fmt_num(round(current_grams, 1)),
+        "total_grams": total_grams,
+        "total_grams_text": _fmt_num(round(total_grams, 1)),
+        "cans_text": _fmt_num(max(0, cans_equiv)),
+        "used7": used7,
+        "used7_text": _fmt_num(used7),
+        "avg_daily": avg_daily,
+        "avg_text": _fmt_num(avg_daily) if avg_daily is not None else "—",
+        "days": days,
+        "days_text": str(days) if days is not None else "—",
+        "low_days": low_days,
+        "low_days_threshold": int(p["low_days_threshold"] or 3),
+        "low_cans": low_cans,
+        "low_can_threshold": int(p["low_can_threshold"] or 0),
+        "shelf_left": shelf_left,
+        "shelf_left_text": (str(shelf_left) if shelf_left is not None else "—"),
+        "near_expiry": near_expiry,
+        "expired": expired,
+        "shortage": shortage,
+        "shortage_grams": round(-total_grams, 1) if total_grams < 0 else 0,
+        "warn": warn,
+        "has_price": has_price,
+        "price_text": _yuan(price_cents) if has_price else "",
+        "per_scoop_text": per_scoop_text,
+        "stock_value_text": stock_value_text,
+        "current_can_spent_text": current_can_spent_text,
+        "spent_text": _yuan(spent_cents) if spent_cents else "",
+        "pct": pct,
+        "opened_at_text": (f"{_rel_day_label(_local_date(opened['opened_at']))} {_hhmm(opened['opened_at'])}" if opened is not None and opened["opened_at"] else ""),
+        "scoop_rule_text": f"每 {_fmt_num(float(p['scoop_ml'] or 30))} ml = 1 勺 = {_fmt_num(float(p['scoop_grams'] or 4.5))} g",
+        "open_shelf_days": int(p["open_shelf_days"] or 28),
+        "open_shelf_warn_days": int(p["open_shelf_warn_days"] or 3),
+    }
+
+
+def _milk_event_rows(db, product_id: int, limit: int = 30) -> list[dict]:
+    """奶粉流水（最近 limit 条：入库 / 开罐 / 喂奶扣减 / 校准）。"""
+    out = []
+    for e in db.execute(
+        "SELECT * FROM milk_events WHERE product_id = ? ORDER BY time DESC, id DESC LIMIT ?",
+        (product_id, limit),
+    ).fetchall():
+        row = dict(e)
+        row["kind_label"] = MILK_EVENT_KINDS.get(row["kind"], row["kind"])
+        row["time_text"] = f"{_rel_day_of_utc(row['time'])} {_hhmm(row['time'])}"
+        grams = float(row["grams"] or 0)
+        scoops = float(row["scoops"] or 0)
+        cans = int(row["cans"] or 0)
+        if row["kind"] == "consume":
+            row["num_text"] = f"−{_fmt_num(round(grams, 1))} g（{_fmt_num(scoops)} 勺）"
+            row["num_sign"] = "out"
+        elif row["kind"] == "stock_in":
+            row["num_text"] = f"+{cans} 罐（{_fmt_num(round(grams, 1))} g）"
+            row["num_sign"] = "in"
+        elif row["kind"] == "open":
+            row["num_text"] = f"{_fmt_num(round(grams, 1))} g"
+            row["num_sign"] = "in"
+        else:
+            row["num_text"] = f"{'+' if grams >= 0 else ''}{_fmt_num(round(grams, 1))} g"
+            row["num_sign"] = "in" if grams >= 0 else "out"
+        row["cost_text"] = _yuan(int(row["cost_cents"])) if row.get("cost_cents") is not None else ""
+        out.append(row)
+    return out
+
+
+def _milk_take_grams(db, product, grams: float, time_utc: str) -> int | None:
+    """按勺扣减总克数：优先扣当前开罐；不足自动开下一罐未开封的罐（结转缺口）。
+
+    没有未开封罐且无库存时允许扣成负数（不放回任何库存）；返回本次扣减落在的罐 id。
+    """
+    can_grams = float(product["can_grams"] or 0)
+    current = db.execute(
+        "SELECT * FROM milk_cans WHERE product_id = ? AND status = 'opened' ORDER BY opened_at DESC, id DESC LIMIT 1",
+        (product["id"],),
+    ).fetchone()
+    need = float(grams)
+    can_id = None
+    rem = 0.0
+    if current is not None and float(current["remaining_grams"]) > 0:
+        can_id = current["id"]
+        rem = float(current["remaining_grams"])
+    else:
+        sealed = db.execute(
+            "SELECT * FROM milk_cans WHERE product_id = ? AND status = 'sealed' ORDER BY id LIMIT 1",
+            (product["id"],),
+        ).fetchone()
+        if sealed is not None:
+            deficit = min(0.0, float(current["remaining_grams"])) if current is not None else 0.0
+            if current is not None:
+                db.execute(
+                    "UPDATE milk_cans SET status = 'finished', finished_at = ? WHERE id = ?",
+                    (time_utc, current["id"]),
+                )
+            rem = round(can_grams + deficit, 2)
+            db.execute(
+                "UPDATE milk_cans SET status = 'opened', opened_at = ?, remaining_grams = ? WHERE id = ?",
+                (time_utc, rem, sealed["id"]),
+            )
+            can_id = sealed["id"]
+        else:
+            if current is None:
+                cur = db.execute(
+                    "INSERT INTO milk_cans (product_id, status, remaining_grams, opened_at, created_at) VALUES (?, 'opened', 0, ?, ?)",
+                    (product["id"], time_utc, utc_now()),
+                )
+                can_id = cur.lastrowid
+                rem = 0.0
+            else:
+                can_id = current["id"]
+                rem = float(current["remaining_grams"])
+    new_rem = round(rem - need, 2)
+    if abs(new_rem) < 0.005:
+        db.execute(
+            "UPDATE milk_cans SET remaining_grams = 0, status = 'finished', finished_at = ? WHERE id = ?",
+            (time_utc, can_id),
+        )
+    else:
+        db.execute("UPDATE milk_cans SET remaining_grams = ? WHERE id = ?", (new_rem, can_id))
+    return can_id
+
+
+def _milk_deduct_feed(db, product, feed_log_id: int, amount_ml: int, time_utc: str, record_by: str) -> dict:
+    """按奶量扣减奶粉：勺数 = ceil(奶量 ÷ 每勺 ml)（最少 1 勺），克数 = 勺数 × 每勺克数。"""
+    scoop_ml = float(product["scoop_ml"] or 30) or 30.0
+    scoop_grams = float(product["scoop_grams"] or 4.5) or 4.5
+    scoops = max(1, int(math.ceil(int(amount_ml) / scoop_ml)))
+    grams = round(scoops * scoop_grams, 2)
+    can_id = _milk_take_grams(db, product, grams, time_utc)
+    cost_cents = None
+    price = product["price_cents"]
+    if price is not None and float(product["can_grams"] or 0) > 0:
+        cost_cents = int(round(grams / float(product["can_grams"]) * int(price)))
+    db.execute(
+        "INSERT INTO milk_events (product_id, can_id, time, kind, scoops, grams, cans, cost_cents, feed_log_id, note, record_by, created_at) "
+        "VALUES (?, ?, ?, 'consume', ?, ?, 0, ?, ?, '', ?, ?)",
+        (product["id"], can_id, time_utc, scoops, grams, cost_cents, feed_log_id, record_by, utc_now()),
+    )
+    return {"scoops": scoops, "grams": grams, "cost_cents": cost_cents}
+
+
+def _milk_revert_feed(db, feed_log_id: int) -> None:
+    """撤销某条喂奶记录的奶粉扣减：删 consume 流水并把克数退回该款的当前罐。"""
+    events = db.execute(
+        "SELECT * FROM milk_events WHERE feed_log_id = ? AND kind = 'consume' ORDER BY id", (feed_log_id,)
+    ).fetchall()
+    for ev in events:
+        grams = float(ev["grams"] or 0)
+        db.execute("DELETE FROM milk_events WHERE id = ?", (ev["id"],))
+        if grams <= 0:
+            continue
+        can = db.execute(
+            "SELECT * FROM milk_cans WHERE product_id = ? AND status = 'opened' ORDER BY opened_at DESC, id DESC LIMIT 1",
+            (ev["product_id"],),
+        ).fetchone()
+        if can is None:
+            can = db.execute(
+                "SELECT * FROM milk_cans WHERE product_id = ? AND status = 'finished' ORDER BY finished_at DESC, id DESC LIMIT 1",
+                (ev["product_id"],),
+            ).fetchone()
+        if can is not None:
+            new_rem = round(float(can["remaining_grams"]) + grams, 2)
+            if can["status"] == "finished" and new_rem > 0:
+                db.execute(
+                    "UPDATE milk_cans SET remaining_grams = ?, status = 'opened', finished_at = NULL, opened_at = COALESCE(opened_at, ?) WHERE id = ?",
+                    (new_rem, ev["time"], can["id"]),
+                )
+            else:
+                db.execute("UPDATE milk_cans SET remaining_grams = ? WHERE id = ?", (new_rem, can["id"]))
+        else:
+            db.execute(
+                "INSERT INTO milk_cans (product_id, status, remaining_grams, opened_at, created_at) VALUES (?, 'opened', ?, ?, ?)",
+                (ev["product_id"], grams, ev["time"], utc_now()),
+            )
+
+
+def _stats_context() -> dict:
+    """统计页上下文：奶粉 / 纸尿裤多款商品、各自资产指标与最近流水、默认扣减与转奶开关。"""
+    db = get_db()
+    default_diaper = _default_diaper(db, create=True)
+    default_milk = _default_milk(db)
+    milks = []
+    inactive_milks = []
+    for p in _milk_products(db, include_inactive=True):
+        if p["active"]:
+            milks.append(
+                {
+                    "product": dict(p),
+                    "asset": _milk_asset(db, p),
+                    "events": _milk_event_rows(db, p["id"]),
+                    "is_default": bool(default_milk and default_milk["id"] == p["id"]),
+                }
+            )
+        else:
+            has_ev = bool(
+                db.execute("SELECT 1 FROM milk_events WHERE product_id = ? LIMIT 1", (p["id"],)).fetchone()
+                or db.execute("SELECT 1 FROM feed_logs WHERE milk_product_id = ? LIMIT 1", (p["id"],)).fetchone()
+            )
+            inactive_milks.append({"product": dict(p), "has_records": has_ev})
+    diapers = []
+    inactive_diapers = []
+    for d in _diaper_products(db, include_inactive=True):
+        if d["active"]:
+            diapers.append(
+                {
+                    "sku": dict(d),
+                    "asset": _diaper_asset(db, d),
+                    "events": _diaper_event_rows(db, d["id"]),
+                    "is_default": bool(default_diaper and default_diaper["id"] == d["id"]),
+                }
+            )
+        else:
+            has_ev = bool(
+                db.execute("SELECT 1 FROM diaper_events WHERE sku_id = ? LIMIT 1", (d["id"],)).fetchone()
+                or db.execute("SELECT 1 FROM diaper_logs WHERE sku_id = ? LIMIT 1", (d["id"],)).fetchone()
+            )
+            inactive_diapers.append({"sku": dict(d), "has_records": has_ev})
+    return {
+        "active_tab": "stats",
+        "milk_transition": _milk_transition(db),
+        "milk_stages": MILK_STAGES,
+        "milks": milks,
+        "inactive_milks": inactive_milks,
+        "diapers": diapers,
+        "inactive_diapers": inactive_diapers,
+        "default_milk_id": default_milk["id"] if default_milk else None,
+        "default_diaper_id": default_diaper["id"] if default_diaper else None,
+        "milk_products": [dict(r) for r in _milk_products(db)],
+        "diaper_products": [dict(r) for r in _diaper_products(db)],
+    }
+
+
 def _record_page_context(view: date) -> dict:
     """组装记录页数据：状态卡、时间线、提醒条、睡眠按钮与头部日期。"""
     db = get_db()
@@ -487,6 +1128,11 @@ def _record_page_context(view: date) -> dict:
     feeds = _rows_for_day("feed_logs", "time", start_utc, end_utc)
     diapers = _rows_for_day("diaper_logs", "time", start_utc, end_utc)
     meds = _rows_for_day("med_logs", "time", start_utc, end_utc)
+    temps = _rows_for_day("temp_logs", "time", start_utc, end_utc)
+    # 生长测量与疫苗接种只有日期、没有具体时刻，按所选日期取当天全部
+    day_str = view.isoformat()
+    growths = [dict(r) for r in db.execute("SELECT * FROM growth_logs WHERE date = ? ORDER BY id DESC", (day_str,)).fetchall()]
+    vaxes = [dict(r) for r in db.execute("SELECT * FROM vaccine_records WHERE date = ? ORDER BY id DESC", (day_str,)).fetchall()]
     sleeps = _sleeps_for_day(start_utc, end_utc)
 
     # 进行中的睡眠（全局只有一条：end_at IS NULL 的最新一条）
@@ -505,8 +1151,9 @@ def _record_page_context(view: date) -> dict:
     total_ml = sum(int(r["amount_ml"] or 0) for r in feeds)
     breast_ml = sum(int(r["amount_ml"] or 0) for r in feeds if r["type"] == "breast_milk")
     formula_ml = sum(int(r["amount_ml"] or 0) for r in feeds if r["type"] == "formula")
-    poop = sum(1 for r in diapers if r["kind"] in ("poop", "both"))
-    piss = sum(1 for r in diapers if r["kind"] in ("piss", "both"))
+    diaper_used = sum(1 for r in diapers if r["used_diaper"])
+    diaper_wet = sum(1 for r in diapers if r["status"] in ("wet", "mixed"))
+    diaper_dirty = sum(1 for r in diapers if r["status"] in ("dirty", "mixed"))
 
     # 状态卡
     status: dict = {}
@@ -531,7 +1178,7 @@ def _record_page_context(view: date) -> dict:
             "today": True,
             "last_feed_rel": _rel_text(last_feed["time"]) if last_feed else "—",
             "last_feed_sub": (
-                f"{_hhmm(last_feed['time'])} · {FEED_TYPES.get(last_feed['type'], '喂奶')} {int(last_feed['amount_ml'] or 0)} ml · {last_feed['record_by'] or ''}".rstrip(" ·")
+                f"{_hhmm(last_feed['time'])}{' · 夜奶' if _is_night_feed(last_feed['time']) else ''} · {FEED_TYPES.get(last_feed['type'], '喂奶')} {int(last_feed['amount_ml'] or 0)} ml · {last_feed['record_by'] or ''}".rstrip(" ·")
                 if last_feed else "还没有记录"
             ),
             "last_feed_short": f"上次 {int(last_feed['amount_ml'] or 0)} ml" if last_feed else "母乳 · 奶粉",
@@ -540,8 +1187,9 @@ def _record_page_context(view: date) -> dict:
             "sleep_today_text": sleep_today_text,
             "total_ml": total_ml,
             "feed_count": len(feeds),
-            "poop": poop,
-            "piss": piss,
+            "diaper_used": diaper_used,
+            "diaper_wet": diaper_wet,
+            "diaper_dirty": diaper_dirty,
         }
     else:
         seg_ms = [m for m in (_sleep_overlap_ms(r, day_start_dt, day_end_dt) for r in sleeps) if m > 0]
@@ -556,11 +1204,13 @@ def _record_page_context(view: date) -> dict:
             "breast_ml": breast_ml,
             "formula_ml": formula_ml,
             "feed_count": len(feeds),
-            "poop": poop,
-            "piss": piss,
+            "diaper_used": diaper_used,
+            "diaper_wet": diaper_wet,
+            "diaper_dirty": diaper_dirty,
         }
 
     # 时间线行（统一转成展示 + 编辑所需字段）
+    milk_names = {row["id"]: row["name"] for row in db.execute("SELECT id, name FROM milk_products").fetchall()}
     tl = []
     for r in feeds:
         tl.append(
@@ -573,6 +1223,9 @@ def _record_page_context(view: date) -> dict:
                 "type": r["type"],
                 "type_label": FEED_TYPES.get(r["type"], "喂奶"),
                 "amount": int(r["amount_ml"] or 0),
+                "night": _is_night_feed(r["time"]),
+                "milk_product_id": r["milk_product_id"] or "",
+                "milk_name": milk_names.get(r["milk_product_id"], "") if r["milk_product_id"] else "",
                 "note": r["note"] or "",
                 "by": r["record_by"] or "",
             }
@@ -603,7 +1256,7 @@ def _record_page_context(view: date) -> dict:
             }
         )
     for r in diapers:
-        details = " · ".join([x for x in (r["consistency"], r["color"], r["amount"]) if x])
+        disp = _diaper_display(r)
         tl.append(
             {
                 "kind": "diaper",
@@ -611,12 +1264,17 @@ def _record_page_context(view: date) -> dict:
                 "id": r["id"],
                 "time_hhmm": _hhmm(r["time"]),
                 "time_local": _local_input(r["time"]),
-                "dkind": r["kind"],
-                "label": DIAPER_KINDS.get(r["kind"], "排泄"),
-                "amount": r["amount"] or "",
-                "consistency": r["consistency"] or "",
-                "color": r["color"] or "",
-                "details": details,
+                "dstatus": r["status"],
+                "dcolor": r["color"] or "",
+                "dconsistency": r["consistency"] or "",
+                "dcontents": r["contents"] or "",
+                "dused": disp["used_text"],
+                "dsku": r["sku_id"] or "",
+                "devents": r["events"] or "",
+                "label": disp["label"],
+                "details": disp["details"],
+                "used": disp["used"],
+                "event_labels": disp["event_labels"],
                 "note": r["note"] or "",
                 "by": r["record_by"] or "",
             }
@@ -633,6 +1291,65 @@ def _record_page_context(view: date) -> dict:
                 "dose": r["dose"] or "",
                 "note": r["note"] or "",
                 "by": r["record_by"] or "",
+            }
+        )
+    for r in temps:
+        tl.append(
+            {
+                "kind": "temp",
+                "sort": r["time"],
+                "id": r["id"],
+                "time_hhmm": _hhmm(r["time"]),
+                "time_local": _local_input(r["time"]),
+                "temp": _fmt_num(r["temp_c"]),
+                "temp_text": _fmt_num(r["temp_c"]),
+                "method": r["method"] or "",
+                "status": _temp_status(r["temp_c"]),
+                "note": r["note"] or "",
+                "by": r["record_by"] or "",
+                "href": "/health?view=temp",
+            }
+        )
+    for r in growths:
+        parts = []
+        if r["weight_kg"] is not None:
+            parts.append(f"体重 {_fmt_num(r['weight_kg'])}kg")
+        if r["height_cm"] is not None:
+            parts.append(f"身长 {_fmt_num(r['height_cm'])}cm")
+        if r["head_cm"] is not None:
+            parts.append(f"头围 {_fmt_num(r['head_cm'])}cm")
+        tl.append(
+            {
+                "kind": "growth",
+                "sort": f"{day_str}T23:59:59Z",
+                "id": r["id"],
+                "time_hhmm": "全天",
+                "date": r["date"],
+                "weight": _fmt_num(r["weight_kg"]) if r["weight_kg"] is not None else "",
+                "height": _fmt_num(r["height_cm"]) if r["height_cm"] is not None else "",
+                "head": _fmt_num(r["head_cm"]) if r["head_cm"] is not None else "",
+                "values_text": " · ".join(parts),
+                "note": r["note"] or "",
+                "by": r["record_by"] or "",
+                "href": "/health?view=growth",
+            }
+        )
+    for r in vaxes:
+        tl.append(
+            {
+                "kind": "vax",
+                "sort": f"{day_str}T23:59:59Z",
+                "id": r["id"],
+                "time_hhmm": "全天",
+                "item_id": r["item_id"] or "",
+                "name": r["name"],
+                "dose_no": r["dose_no"],
+                "age": VAX_BY_ID.get(r["item_id"], {}).get("age", "") if r["item_id"] else "",
+                "date": r["date"],
+                "site": r["site"] or "",
+                "note": r["note"] or "",
+                "by": r["record_by"] or "",
+                "href": "/health?view=vax" + (f"&open={r['item_id']}" if r["item_id"] else ""),
             }
         )
     tl.sort(key=lambda x: (x["sort"], x["id"]), reverse=True)
@@ -659,6 +1376,56 @@ def _record_page_context(view: date) -> dict:
             )
         for v in _vax_due_reminders(_get_birth()):
             reminders.append({"kind": "vax", **v})
+        # 纸尿裤预警：各款最多 1 条，共最多 2 条（缺货优先，其次剩余天数低于阈值）
+        diaper_rems = []
+        for d in _diaper_products(db):
+            da = _diaper_asset(db, d)
+            name_part = "" if da["name"] == "纸尿裤" else f"{da['name']} "
+            if da["pieces"] <= 0:
+                diaper_rems.append(
+                    {
+                        "kind": "diaper",
+                        "href": "/stats",
+                        "title": f"纸尿裤 · {name_part}缺 {da['shortage']} 片",
+                        "desc": "库存不足，记得囤货入库或校准",
+                        "warn": True,
+                        "prio": 0,
+                    }
+                )
+            elif da["low_days"]:
+                diaper_rems.append(
+                    {
+                        "kind": "diaper",
+                        "href": "/stats",
+                        "title": f"纸尿裤 · {name_part}还够约 {da['days']} 天",
+                        "desc": f"余 {da['pieces']} 片 · 低于预警 {da['threshold']} 天",
+                        "warn": True,
+                        "prio": 1,
+                    }
+                )
+        diaper_rems.sort(key=lambda x: x["prio"])
+        reminders.extend(diaper_rems[:2])
+        # 奶粉预警：各款最多 1 条，共最多 2 条（缺货 → 开罐超期 → 开罐临期 → 剩余天数 → 未开封罐数）
+        milk_rems = []
+        for p in _milk_products(db):
+            ma = _milk_asset(db, p)
+            item = None
+            if ma["shortage"]:
+                item = ("奶粉 · " + ma["name"] + " 缺货", "没有余量了，记得囤货入库或校准", 0)
+            elif ma["expired"]:
+                item = (f"奶粉 · {ma['name']} 开罐已超期", f"建议 {ma['open_shelf_days']} 天内喝完 · 已超 {-ma['shelf_left']} 天", 1)
+            elif ma["near_expiry"]:
+                item = (f"奶粉 · {ma['name']} 开罐临期", f"还剩 {ma['shelf_left']} 天到期", 2)
+            elif ma["low_days"]:
+                item = (f"奶粉 · {ma['name']} 还够约 {ma['days']} 天", f"余 {ma['cans_text']} 罐 · 低于预警 {ma['low_days_threshold']} 天", 3)
+            elif ma["low_cans"]:
+                item = (f"奶粉 · {ma['name']} 未开封仅剩 {ma['sealed']} 罐", f"低于预警 {ma['low_can_threshold']} 罐", 4)
+            if item:
+                milk_rems.append(
+                    {"kind": "milk", "href": "/stats", "title": item[0], "desc": item[1], "warn": True, "prio": item[2]}
+                )
+        milk_rems.sort(key=lambda x: x["prio"])
+        reminders.extend(milk_rems[:2])
 
     # 头部日期
     delta = (view - today).days
@@ -676,8 +1443,15 @@ def _record_page_context(view: date) -> dict:
         date_pill = f"{_m_d_text(view)} · {_weekday_text(view)}"
 
     birth = _get_birth()
+    milk_default = _default_milk(db)
+    diaper_default = _default_diaper(db, create=True)
     return {
         "active_tab": "record",
+        "milk_options": [dict(r) for r in _milk_products(db)],
+        "milk_transition": _milk_transition(db),
+        "default_milk_id": milk_default["id"] if milk_default else None,
+        "diaper_options": [dict(r) for r in _diaper_products(db)],
+        "default_diaper_id": diaper_default["id"] if diaper_default else None,
         "view_date": view.isoformat(),
         "is_today": is_today,
         "is_yesterday": delta == -1,
@@ -697,12 +1471,16 @@ def _record_page_context(view: date) -> dict:
         "ongoing": ongoing if is_today else None,
         "reminders": reminders,
         "feed_types": FEED_TYPES,
-        "diaper_kinds": DIAPER_KINDS,
-        "diaper_amounts": DIAPER_AMOUNTS,
+        "diaper_status": DIAPER_STATUS,
+        "urine_colors": URINE_COLORS,
+        "stool_colors": STOOL_COLORS,
+        "stool_color_dots": STOOL_COLOR_DOTS,
         "diaper_consistencies": DIAPER_CONSISTENCIES,
-        "diaper_colors": DIAPER_COLORS,
+        "diaper_contents": DIAPER_CONTENTS,
+        "diaper_events": DIAPER_EVENTS,
         "med_intervals": MED_INTERVALS,
         "med_quick": MED_QUICK,
+        "temp_methods": TEMP_METHODS,
     }
 
 
@@ -732,16 +1510,538 @@ def record():
 
 @bp.route("/stats")
 def stats():
-    """统计页：资产库切片前的占位（后续补齐资产库与其他统计）。"""
-    return render_template("stats.html", active_tab="stats")
+    """统计页：纸尿裤资产库（单一总库存、扣减、剩余天数、成本、预警）。"""
+    return render_template("stats.html", **_stats_context())
+
+
+# ---------------- 纸尿裤商品（多款） ----------------
+def _get_diaper(sku_id: int):
+    """按 id 取纸尿裤商品，不存在 404。"""
+    row = _diaper_by_id(get_db(), sku_id)
+    if row is None:
+        abort(404)
+    return row
+
+
+def _get_milk(pid: int):
+    """按 id 取奶粉商品，不存在 404。"""
+    row = _milk_by_id(get_db(), pid)
+    if row is None:
+        abort(404)
+    return row
+
+
+@bp.route("/stats/diaper/new", methods=["POST"])
+def diaper_new():
+    """新增一款纸尿裤商品（品牌 / 型号 + 每包片数 + 每包价 + 预警天数）。"""
+    db = get_db()
+    name = (request.form.get("name") or "").strip()[:30]
+    if not name:
+        return _err("纸尿裤名称不能为空", default_next="/stats")
+    try:
+        pieces_per_pack = _int_or_none(request.form.get("pieces_per_pack"), 1, 999)
+        pack_price_cents = _price_cents_from_form(request.form.get("price"))
+        low_days = _int_or_none(request.form.get("low_days_threshold") or "3", 1, 60) or 3
+    except ValueError as exc:
+        return _err(f"商品信息不对：{exc}", default_next="/stats")
+    if pieces_per_pack is None:
+        return _err("请填写每包片数（看包装上的片数）", default_next="/stats")
+    per_piece = _per_piece_cents(pack_price_cents, pieces_per_pack)
+    now = utc_now()
+    cur = db.execute(
+        "INSERT INTO diaper_skus (name, pack_price_cents, pieces_per_pack, price_cents, low_days_threshold, active, created_at, updated_at) "
+        "VALUES (?, ?, ?, ?, ?, 1, ?, ?)",
+        (name, pack_price_cents, pieces_per_pack, per_piece, low_days, now, now),
+    )
+    if not get_setting(SETTING_DEFAULT_DIAPER):
+        set_setting(SETTING_DEFAULT_DIAPER, str(cur.lastrowid))
+    db.commit()
+    return _ok(f"已添加纸尿裤 · {name}", default_next="/stats")
+
+
+@bp.route("/stats/diaper/<int:sku_id>/settings", methods=["POST"])
+def diaper_settings(sku_id: int):
+    """纸尿裤商品设置：名称 / 每包片数 / 每包价格（可空）/ 剩余天数预警阈值。"""
+    db = get_db()
+    sku = _get_diaper(sku_id)
+    name = (request.form.get("name") or "").strip()[:30]
+    if not name:
+        return _err("纸尿裤名称不能为空", default_next="/stats")
+    try:
+        pieces_per_pack = _int_or_none(request.form.get("pieces_per_pack"), 1, 999)
+        pack_price_cents = _price_cents_from_form(request.form.get("price"))
+        low_days = _int_or_none(request.form.get("low_days_threshold"), 1, 60)
+    except ValueError as exc:
+        return _err(f"设置不对：{exc}", default_next="/stats")
+    if pieces_per_pack is None:
+        return _err("请填写每包片数（看包装上的片数）", default_next="/stats")
+    if low_days is None:
+        return _err("天数预警不能为空", default_next="/stats")
+    per_piece = _per_piece_cents(pack_price_cents, pieces_per_pack)
+    db.execute(
+        "UPDATE diaper_skus SET name = ?, pieces_per_pack = ?, pack_price_cents = ?, price_cents = ?, low_days_threshold = ?, updated_at = ? WHERE id = ?",
+        (name, pieces_per_pack, pack_price_cents, per_piece, low_days, utc_now(), sku["id"]),
+    )
+    db.commit()
+    return _ok(f"已保存 · {name}", default_next="/stats")
+
+
+@bp.route("/stats/diaper/<int:sku_id>/intake", methods=["POST"])
+def diaper_intake(sku_id: int):
+    """某款纸尿裤囤货入库：按「包数 × 每包片数」换算总片数，每包价格折算每片成本。"""
+    db = get_db()
+    sku = _get_diaper(sku_id)
+    try:
+        packs = _int_or_none(request.form.get("packs"), 1, 99)
+        pieces_per_pack = _int_or_none(request.form.get("pieces_per_pack"), 1, 999)
+        pack_price_cents = _price_cents_from_form(request.form.get("price"))
+    except ValueError as exc:
+        return _err(f"入库信息不对：{exc}", default_next="/stats")
+    if packs is None:
+        return _err("入库包数不能为空", default_next="/stats")
+    if pieces_per_pack is None:
+        return _err("请填写每包片数（看包装上的片数）", default_next="/stats")
+    total = packs * pieces_per_pack
+    if total > DIAPER_PIECES_MAX:
+        return _err(f"一次入库不能超过 {DIAPER_PIECES_MAX} 片", default_next="/stats")
+    per_piece = _per_piece_cents(pack_price_cents, pieces_per_pack)
+    now = utc_now()
+    db.execute(
+        "INSERT INTO diaper_events (sku_id, time, kind, pieces, unit_price_cents, diaper_log_id, note, record_by, created_at) "
+        "VALUES (?, ?, 'stock_in', ?, ?, NULL, ?, ?, ?)",
+        (sku["id"], now, total, per_piece, f"{packs} 包 × {pieces_per_pack} 片", _record_by(), now),
+    )
+    db.execute(
+        "UPDATE diaper_skus SET pieces_per_pack = ?, pack_price_cents = ?, price_cents = ?, updated_at = ? WHERE id = ?",
+        (pieces_per_pack, pack_price_cents, per_piece, now, sku["id"]),
+    )
+    db.commit()
+    after = _diaper_balance(db, sku["id"])
+    return _ok(f"已入库 {packs} 包 × {pieces_per_pack} 片 = {total} 片 · {sku['name']} 当前 {after} 片", default_next="/stats")
+
+
+@bp.route("/stats/diaper/<int:sku_id>/calibrate", methods=["POST"])
+def diaper_calibrate(sku_id: int):
+    """某款纸尿裤库存校准：直接改成实际总余片，差额记入流水。"""
+    db = get_db()
+    sku = _get_diaper(sku_id)
+    try:
+        target = _int_or_none(request.form.get("pieces"), 0, DIAPER_PIECES_MAX)
+    except ValueError as exc:
+        return _err(f"校准片数不对：{exc}", default_next="/stats")
+    if target is None:
+        return _err("请填写当前总余片", default_next="/stats")
+    current = _diaper_balance(db, sku["id"])
+    delta = target - current
+    if delta == 0:
+        return _ok(f"库存没有变化（{target} 片）", default_next="/stats")
+    now = utc_now()
+    db.execute(
+        "INSERT INTO diaper_events (sku_id, time, kind, pieces, unit_price_cents, diaper_log_id, note, record_by, created_at) "
+        "VALUES (?, ?, 'calibrate', ?, NULL, NULL, ?, ?, ?)",
+        (sku["id"], now, delta, f"校准 {current} → {target} 片", _record_by(), now),
+    )
+    db.commit()
+    return _ok(f"已校准 · {sku['name']} 总余 {target} 片", default_next="/stats")
+
+
+@bp.route("/stats/diaper/<int:sku_id>/default", methods=["POST"])
+def diaper_set_default(sku_id: int):
+    """把某款纸尿裤设为默认扣减款。"""
+    db = get_db()
+    sku = _get_diaper(sku_id)
+    if not sku["active"]:
+        return _err("这款纸尿裤已停用，先启用再设为默认", default_next="/stats")
+    set_setting(SETTING_DEFAULT_DIAPER, str(sku["id"]))
+    db.commit()
+    return _ok(f"默认扣减纸尿裤：{sku['name']}", default_next="/stats")
+
+
+@bp.route("/stats/diaper/<int:sku_id>/toggle", methods=["POST"])
+def diaper_toggle(sku_id: int):
+    """启用 / 停用某款纸尿裤（至少保留一款在用；默认款不能直接停用）。"""
+    db = get_db()
+    sku = _get_diaper(sku_id)
+    if sku["active"]:
+        active_rows = _diaper_products(db)
+        if len(active_rows) <= 1:
+            return _err("至少保留一款在用的纸尿裤", default_next="/stats")
+        default_row = _default_diaper(db, create=False)
+        if default_row is not None and default_row["id"] == sku["id"]:
+            return _err("先把默认扣减切到另一款，再停用这款", default_next="/stats")
+        db.execute("UPDATE diaper_skus SET active = 0, updated_at = ? WHERE id = ?", (utc_now(), sku["id"]))
+        db.commit()
+        return _ok(f"已停用 · {sku['name']}", default_next="/stats")
+    db.execute("UPDATE diaper_skus SET active = 1, updated_at = ? WHERE id = ?", (utc_now(), sku["id"]))
+    db.commit()
+    return _ok(f"已启用 · {sku['name']}", default_next="/stats")
+
+
+@bp.route("/stats/diaper/<int:sku_id>/delete", methods=["POST"])
+def diaper_delete(sku_id: int):
+    """删除某款纸尿裤（有流水或尿布记录引用时只能停用）。"""
+    db = get_db()
+    sku = _get_diaper(sku_id)
+    has_ev = db.execute("SELECT 1 FROM diaper_events WHERE sku_id = ? LIMIT 1", (sku["id"],)).fetchone()
+    has_log = db.execute("SELECT 1 FROM diaper_logs WHERE sku_id = ? LIMIT 1", (sku["id"],)).fetchone()
+    if has_ev or has_log:
+        return _err("这款纸尿裤已有流水或尿布记录，不能删除，只能停用", default_next="/stats")
+    db.execute("DELETE FROM diaper_skus WHERE id = ?", (sku["id"],))
+    if get_setting(SETTING_DEFAULT_DIAPER) == str(sku["id"]):
+        set_setting(SETTING_DEFAULT_DIAPER, "")
+    db.commit()
+    return _ok(f"已删除 · {sku['name']}", default_next="/stats")
+
+
+# ---------------- 奶粉商品（多款，3.9 口径） ----------------
+def _clean_milk_stage(raw: str | None) -> str:
+    """规范化段位：只接受 1段 / 2段 / 3段（容忍「1 段」带空格写法），其余（含空）返回空串。"""
+    val = "".join((raw or "").split())
+    return val if val in MILK_STAGES else ""
+
+
+def _milk_form_number(raw: str | None, lo: float, hi: float, label: str) -> float:
+    """读取必填数字字段（空或越界抛 ValueError）。"""
+    val = _float_or_none(raw, lo, hi)
+    if val is None:
+        raise ValueError(f"{label}不能为空")
+    return val
+
+
+@bp.route("/stats/milk/new", methods=["POST"])
+def milk_new():
+    """新增一款奶粉商品（名称 / 段位 / 每罐克数 / 罐数 / 每罐价，其余用 3.9 默认值）。
+
+    罐数默认 1 罐：添加时直接生成对应数量的未开封罐，并记一条初始入库流水（0 罐则只建商品不生成库存）。
+    """
+    db = get_db()
+    name = (request.form.get("name") or "").strip()[:40]
+    if not name:
+        return _err("奶粉名称不能为空", default_next="/stats")
+    stage = _clean_milk_stage(request.form.get("stage"))
+    try:
+        raw_grams = (request.form.get("can_grams") or "").strip()
+        can_grams = (
+            MILK_CAN_GRAMS_DEFAULT
+            if raw_grams == ""
+            else _milk_form_number(raw_grams, 1, 5000, "每罐克数")
+        )
+        price_cents = _price_cents_from_form(request.form.get("price"))
+        cans = _int_or_none(request.form.get("cans"), 0, 50)
+        if cans is None:
+            cans = 1  # 罐数没填默认 1 罐
+    except ValueError as exc:
+        return _err(f"商品信息不对：{exc}", default_next="/stats")
+    now = utc_now()
+    cur = db.execute(
+        "INSERT INTO milk_products (name, stage, can_grams, price_cents, scoop_ml, scoop_grams, open_shelf_days, open_shelf_warn_days, "
+        "low_can_threshold, low_days_threshold, active, created_at, updated_at) VALUES (?, ?, ?, ?, 30, 4.5, 28, 3, 1, 3, 1, ?, ?)",
+        (name, stage, can_grams, price_cents, now, now),
+    )
+    pid = cur.lastrowid
+    if cans > 0:
+        db.executemany(
+            "INSERT INTO milk_cans (product_id, status, remaining_grams, created_at) VALUES (?, 'sealed', 0, ?)",
+            [(pid, now) for _ in range(cans)],
+        )
+        db.execute(
+            "INSERT INTO milk_events (product_id, can_id, time, kind, scoops, grams, cans, cost_cents, feed_log_id, note, record_by, created_at) "
+            "VALUES (?, NULL, ?, 'stock_in', 0, ?, ?, NULL, NULL, ?, ?, ?)",
+            (pid, now, round(cans * can_grams, 2), cans, f"添加商品时入库 {cans} 罐", _record_by(), now),
+        )
+    if not get_setting(SETTING_DEFAULT_MILK):
+        set_setting(SETTING_DEFAULT_MILK, str(pid))
+    db.commit()
+    extra = f" · 入库 {cans} 罐" if cans > 0 else ""
+    return _ok(f"已添加奶粉 · {name}{extra}", default_next="/stats")
+
+
+@bp.route("/stats/milk/<int:pid>/settings", methods=["POST"])
+def milk_settings(pid: int):
+    """奶粉商品设置：名称 / 段位 / 每罐克数 / 每罐价 / 冲调规则 / 开罐天数 / 预警阈值。"""
+    db = get_db()
+    p = _get_milk(pid)
+    name = (request.form.get("name") or "").strip()[:40]
+    if not name:
+        return _err("奶粉名称不能为空", default_next="/stats")
+    stage = _clean_milk_stage(request.form.get("stage"))
+    try:
+        raw_grams = (request.form.get("can_grams") or "").strip()
+        can_grams = (
+            MILK_CAN_GRAMS_DEFAULT
+            if raw_grams == ""
+            else _milk_form_number(raw_grams, 1, 5000, "每罐克数")
+        )
+        price_cents = _price_cents_from_form(request.form.get("price"))
+        scoop_ml = _milk_form_number(request.form.get("scoop_ml"), 1, 500, "每勺 ml")
+        scoop_grams = _milk_form_number(request.form.get("scoop_grams"), 0.1, 100, "每勺克数")
+        open_shelf_days = _int_or_none(request.form.get("open_shelf_days"), 1, 120)
+        open_shelf_warn_days = _int_or_none(request.form.get("open_shelf_warn_days"), 0, 30)
+        low_can_threshold = _int_or_none(request.form.get("low_can_threshold"), 0, 50)
+        low_days_threshold = _int_or_none(request.form.get("low_days_threshold"), 1, 90)
+    except ValueError as exc:
+        return _err(f"设置不对：{exc}", default_next="/stats")
+    if open_shelf_days is None or open_shelf_warn_days is None or low_can_threshold is None or low_days_threshold is None:
+        return _err("开罐天数与预警阈值不能为空", default_next="/stats")
+    db.execute(
+        "UPDATE milk_products SET name = ?, stage = ?, can_grams = ?, price_cents = ?, scoop_ml = ?, scoop_grams = ?, "
+        "open_shelf_days = ?, open_shelf_warn_days = ?, low_can_threshold = ?, low_days_threshold = ?, updated_at = ? WHERE id = ?",
+        (name, stage, can_grams, price_cents, scoop_ml, scoop_grams, open_shelf_days, open_shelf_warn_days,
+         low_can_threshold, low_days_threshold, utc_now(), p["id"]),
+    )
+    db.commit()
+    return _ok(f"已保存 · {name}", default_next="/stats")
+
+
+@bp.route("/stats/milk/<int:pid>/intake", methods=["POST"])
+def milk_intake(pid: int):
+    """某款奶粉囤货入库：加 N 罐未开封，每罐价（可空）写入商品当前单价。"""
+    db = get_db()
+    p = _get_milk(pid)
+    try:
+        cans = _int_or_none(request.form.get("cans"), 1, 50)
+        price_cents = _price_cents_from_form(request.form.get("price"))
+    except ValueError as exc:
+        return _err(f"入库信息不对：{exc}", default_next="/stats")
+    if cans is None:
+        return _err("入库罐数不能为空", default_next="/stats")
+    now = utc_now()
+    can_grams = float(p["can_grams"] or 0)
+    db.executemany(
+        "INSERT INTO milk_cans (product_id, status, remaining_grams, created_at) VALUES (?, 'sealed', 0, ?)",
+        [(p["id"], now) for _ in range(cans)],
+    )
+    db.execute(
+        "INSERT INTO milk_events (product_id, can_id, time, kind, scoops, grams, cans, cost_cents, feed_log_id, note, record_by, created_at) "
+        "VALUES (?, NULL, ?, 'stock_in', 0, ?, ?, NULL, NULL, ?, ?, ?)",
+        (p["id"], now, round(cans * can_grams, 2), cans, f"入库 {cans} 罐", _record_by(), now),
+    )
+    db.execute("UPDATE milk_products SET price_cents = ?, updated_at = ? WHERE id = ?", (price_cents, now, p["id"]))
+    db.commit()
+    return _ok(f"已入库 {cans} 罐 · {p['name']}", default_next="/stats")
+
+
+@bp.route("/stats/milk/<int:pid>/open", methods=["POST"])
+def milk_open(pid: int):
+    """手动新开一罐：把当前开罐结转（若有），从未开封罐里开一罐，开罐日=今天。"""
+    db = get_db()
+    p = _get_milk(pid)
+    sealed = db.execute(
+        "SELECT * FROM milk_cans WHERE product_id = ? AND status = 'sealed' ORDER BY id LIMIT 1", (p["id"],)
+    ).fetchone()
+    if sealed is None:
+        return _err("没有未开封的罐了，先囤货入库", default_next="/stats")
+    now = utc_now()
+    can_grams = float(p["can_grams"] or 0)
+    opened = db.execute(
+        "SELECT * FROM milk_cans WHERE product_id = ? AND status = 'opened' ORDER BY opened_at DESC, id DESC LIMIT 1",
+        (p["id"],),
+    ).fetchone()
+    deficit = 0.0
+    if opened is not None:
+        deficit = min(0.0, float(opened["remaining_grams"]))
+        db.execute("UPDATE milk_cans SET status = 'finished', finished_at = ? WHERE id = ?", (now, opened["id"]))
+    new_rem = round(can_grams + deficit, 2)
+    db.execute(
+        "UPDATE milk_cans SET status = 'opened', opened_at = ?, remaining_grams = ? WHERE id = ?",
+        (now, new_rem, sealed["id"]),
+    )
+    db.execute(
+        "INSERT INTO milk_events (product_id, can_id, time, kind, scoops, grams, cans, cost_cents, feed_log_id, note, record_by, created_at) "
+        "VALUES (?, ?, ?, 'open', 0, ?, 0, NULL, NULL, ?, ?, ?)",
+        (p["id"], sealed["id"], now, new_rem, f"新开一罐（{_fmt_num(can_grams)} g）", _record_by(), now),
+    )
+    db.commit()
+    return _ok(f"已开新罐 · {p['name']} 当前罐 {_fmt_num(new_rem)} g", default_next="/stats")
+
+
+@bp.route("/stats/milk/<int:pid>/calibrate", methods=["POST"])
+def milk_calibrate(pid: int):
+    """某款奶粉库存校准：直接改成实际当前罐余量 + 未开封罐数，差额记流水。"""
+    db = get_db()
+    p = _get_milk(pid)
+    try:
+        target_current = _float_or_none(request.form.get("current_grams"), 0, 5000)
+        target_sealed = _int_or_none(request.form.get("sealed_cans"), 0, 99)
+    except ValueError as exc:
+        return _err(f"校准数值不对：{exc}", default_next="/stats")
+    if target_current is None or target_sealed is None:
+        return _err("请填写当前罐余量与未开封罐数", default_next="/stats")
+    target_current = round(target_current, 1)
+    can_grams = float(p["can_grams"] or 0)
+    old_total = _milk_total_grams(db, p)
+    old_sealed = db.execute(
+        "SELECT COUNT(*) AS n FROM milk_cans WHERE product_id = ? AND status = 'sealed'", (p["id"],)
+    ).fetchone()["n"]
+    opened = db.execute(
+        "SELECT * FROM milk_cans WHERE product_id = ? AND status = 'opened' ORDER BY opened_at DESC, id DESC LIMIT 1",
+        (p["id"],),
+    ).fetchone()
+    now = utc_now()
+    if target_current > 0:
+        if opened is not None:
+            db.execute(
+                "UPDATE milk_cans SET remaining_grams = ?, status = 'opened', finished_at = NULL WHERE id = ?",
+                (target_current, opened["id"]),
+            )
+        else:
+            db.execute(
+                "INSERT INTO milk_cans (product_id, status, remaining_grams, opened_at, created_at) VALUES (?, 'opened', ?, ?, ?)",
+                (p["id"], target_current, now, now),
+            )
+    elif opened is not None:
+        db.execute(
+            "UPDATE milk_cans SET remaining_grams = 0, status = 'finished', finished_at = ? WHERE id = ?",
+            (now, opened["id"]),
+        )
+    if target_sealed < old_sealed:
+        extra = db.execute(
+            "SELECT id FROM milk_cans WHERE product_id = ? AND status = 'sealed' ORDER BY id DESC LIMIT ?",
+            (p["id"], old_sealed - target_sealed),
+        ).fetchall()
+        for row in extra:
+            db.execute("DELETE FROM milk_cans WHERE id = ?", (row["id"],))
+    elif target_sealed > old_sealed:
+        db.executemany(
+            "INSERT INTO milk_cans (product_id, status, remaining_grams, created_at) VALUES (?, 'sealed', 0, ?)",
+            [(p["id"], now) for _ in range(target_sealed - old_sealed)],
+        )
+    new_total = round(target_current + target_sealed * can_grams, 2)
+    delta_grams = round(new_total - old_total, 2)
+    delta_cans = target_sealed - old_sealed
+    if delta_grams == 0 and delta_cans == 0:
+        db.commit()
+        return _ok("库存没有变化", default_next="/stats")
+    db.execute(
+        "INSERT INTO milk_events (product_id, can_id, time, kind, scoops, grams, cans, cost_cents, feed_log_id, note, record_by, created_at) "
+        "VALUES (?, NULL, ?, 'calibrate', 0, ?, ?, NULL, NULL, ?, ?, ?)",
+        (
+            p["id"], now, delta_grams, delta_cans,
+            f"校准 当前罐 {_fmt_num(round(old_total - old_sealed * can_grams, 1))} → {_fmt_num(target_current)} g，"
+            f"未开封 {old_sealed} → {target_sealed} 罐",
+            _record_by(), now,
+        ),
+    )
+    db.commit()
+    return _ok(f"已校准 · {p['name']}", default_next="/stats")
+
+
+@bp.route("/stats/milk/<int:pid>/default", methods=["POST"])
+def milk_set_default(pid: int):
+    """把某款奶粉设为默认扣减款。"""
+    db = get_db()
+    p = _get_milk(pid)
+    if not p["active"]:
+        return _err("这款奶粉已停用，先启用再设为默认", default_next="/stats")
+    set_setting(SETTING_DEFAULT_MILK, str(p["id"]))
+    db.commit()
+    return _ok(f"默认扣减奶粉：{p['name']}", default_next="/stats")
+
+
+@bp.route("/stats/milk/<int:pid>/toggle", methods=["POST"])
+def milk_toggle(pid: int):
+    """启用 / 停用某款奶粉（至少保留一款在用；默认款不能直接停用）。"""
+    db = get_db()
+    p = _get_milk(pid)
+    if p["active"]:
+        active_rows = _milk_products(db)
+        if len(active_rows) <= 1:
+            return _err("至少保留一款在用的奶粉", default_next="/stats")
+        default_row = _default_milk(db)
+        if default_row is not None and default_row["id"] == p["id"]:
+            return _err("先把默认扣减切到另一款，再停用这款", default_next="/stats")
+        db.execute("UPDATE milk_products SET active = 0, updated_at = ? WHERE id = ?", (utc_now(), p["id"]))
+        db.commit()
+        return _ok(f"已停用 · {p['name']}", default_next="/stats")
+    db.execute("UPDATE milk_products SET active = 1, updated_at = ? WHERE id = ?", (utc_now(), p["id"]))
+    db.commit()
+    return _ok(f"已启用 · {p['name']}", default_next="/stats")
+
+
+@bp.route("/stats/milk/<int:pid>/delete", methods=["POST"])
+def milk_delete(pid: int):
+    """删除某款奶粉（有流水或喂奶记录引用时只能停用）。"""
+    db = get_db()
+    p = _get_milk(pid)
+    has_ev = db.execute("SELECT 1 FROM milk_events WHERE product_id = ? LIMIT 1", (p["id"],)).fetchone()
+    has_feed = db.execute("SELECT 1 FROM feed_logs WHERE milk_product_id = ? LIMIT 1", (p["id"],)).fetchone()
+    if has_ev or has_feed:
+        return _err("这款奶粉已有流水或喂奶记录，不能删除，只能停用", default_next="/stats")
+    db.execute("DELETE FROM milk_cans WHERE product_id = ?", (p["id"],))
+    db.execute("DELETE FROM milk_products WHERE id = ?", (p["id"],))
+    if get_setting(SETTING_DEFAULT_MILK) == str(p["id"]):
+        set_setting(SETTING_DEFAULT_MILK, "")
+    db.commit()
+    return _ok(f"已删除 · {p['name']}", default_next="/stats")
+
+
+# ---------------- 资产设置：转奶阶段 + 默认扣减 ----------------
+@bp.route("/stats/asset-settings", methods=["POST"])
+def asset_settings():
+    """资产设置：转奶阶段开关 / 默认扣减奶粉 / 默认扣减纸尿裤。"""
+    db = get_db()
+    msgs: list[str] = []
+    if "transition" in request.form:
+        val = (request.form.get("transition") or "").strip()
+        if val not in ("0", "1"):
+            return _err("转奶设置不对", default_next="/stats")
+        set_setting(SETTING_MILK_TRANSITION, val)
+        msgs.append("已开启转奶阶段：喂奶时选择奶粉" if val == "1" else "已关闭转奶阶段：配方奶扣默认奶粉")
+    if request.form.get("default_milk_id"):
+        try:
+            mpid = int(request.form.get("default_milk_id"))
+        except ValueError:
+            return _err("默认扣减奶粉不对", default_next="/stats")
+        mp = _milk_by_id(db, mpid)
+        if mp is None or not mp["active"]:
+            return _err("这款奶粉不在用，不能设为默认", default_next="/stats")
+        set_setting(SETTING_DEFAULT_MILK, str(mpid))
+        msgs.append(f"默认扣减奶粉：{mp['name']}")
+    if request.form.get("default_diaper_id"):
+        try:
+            dpid = int(request.form.get("default_diaper_id"))
+        except ValueError:
+            return _err("默认扣减纸尿裤不对", default_next="/stats")
+        dp = _diaper_by_id(db, dpid)
+        if dp is None or not dp["active"]:
+            return _err("这款纸尿裤不在用，不能设为默认", default_next="/stats")
+        set_setting(SETTING_DEFAULT_DIAPER, str(dpid))
+        msgs.append(f"默认扣减纸尿裤：{dp['name']}")
+    db.commit()
+    return _ok(" · ".join(msgs) if msgs else "没有变化", default_next="/stats")
 
 
 # ------------------------------------------------------------
 # 喂奶
 # ------------------------------------------------------------
+def _feed_product_selection(db, ftype: str, old_row=None):
+    """决定本次喂奶扣减哪款奶粉：母乳 / 没有任何奶粉商品 → None；有表单选择用选择，否则默认款；编辑旧记录保持原扣减款。"""
+    if ftype != "formula":
+        return None
+    active = _milk_products(db)
+    by_id = {r["id"]: r for r in _milk_products(db, include_inactive=True)}
+    active_ids = {r["id"] for r in active}
+    chosen = None
+    raw = (request.form.get("milk_product_id") or "").strip()
+    if raw:
+        try:
+            picked = by_id.get(int(raw))
+        except ValueError:
+            picked = None
+        if picked is not None and picked["id"] in active_ids:
+            chosen = picked
+    if old_row is not None and chosen is None and old_row["milk_product_id"]:
+        chosen = by_id.get(old_row["milk_product_id"])
+    if chosen is None:
+        if not active:
+            return None
+        chosen = _default_milk(db)
+    return chosen
+
+
 @bp.route("/records/feed", methods=["POST"])
 def create_feed():
-    """新增一条喂奶记录（类型 / 奶量 / 时间 / 备注）。"""
+    """新增一条喂奶记录（类型 / 奶量 / 时间 / 备注）；配方奶按所选或默认奶粉扣减。"""
     ftype = request.form.get("type", "")
     if ftype not in FEED_TYPES:
         return _err("喂奶类型不对")
@@ -757,24 +2057,33 @@ def create_feed():
     note = (request.form.get("note") or "").strip()[:200]
     db = get_db()
     now = utc_now()
+    by = _record_by()
+    time_utc = _to_utc_iso(dt)
+    product = _feed_product_selection(db, ftype)
     cur = db.execute(
-        "INSERT INTO feed_logs (time, feed_mode, type, amount_ml, note, record_by, created_at, updated_at) "
-        "VALUES (?, 'bottle', ?, ?, ?, ?, ?, ?)",
-        (_to_utc_iso(dt), ftype, amount, note, _record_by(), now, now),
+        "INSERT INTO feed_logs (time, feed_mode, type, amount_ml, milk_product_id, note, record_by, created_at, updated_at) "
+        "VALUES (?, 'bottle', ?, ?, ?, ?, ?, ?, ?)",
+        (time_utc, ftype, amount, product["id"] if product is not None else None, note, by, now, now),
     )
+    rid = cur.lastrowid
+    deduct_note = ""
+    if product is not None:
+        info = _milk_deduct_feed(db, product, rid, amount, time_utc, by)
+        deduct_note = f" · {product['name']} 扣 {_fmt_num(info['scoops'])} 勺"
     db.commit()
     target = f"/?date={dt.date().isoformat()}" if dt.date() != _today_local() else "/"
+    night_tag = " · 夜奶" if _is_night_feed(time_utc) else ""
     return _ok(
-        f"已记录 · {FEED_TYPES[ftype]} {amount} ml",
+        f"已记录{night_tag} · {FEED_TYPES[ftype]} {amount} ml{deduct_note}",
         default_next="/",
-        undo={"op": "delete_row", "table": "feed_logs", "id": cur.lastrowid, "next": (request.form.get("next") or target)},
+        undo={"op": "delete_row", "table": "feed_logs", "id": rid, "next": (request.form.get("next") or target)},
     )
 
 
 @bp.route("/records/feed/<int:rid>", methods=["POST"])
 def update_feed(rid: int):
-    """编辑喂奶记录。"""
-    _get_row("feed_logs", rid)
+    """编辑喂奶记录；奶粉类型 / 奶量 / 所选商品变化时同步奶粉扣减流水。"""
+    old = _get_row("feed_logs", rid)
     ftype = request.form.get("type", "")
     if ftype not in FEED_TYPES:
         return _err("喂奶类型不对")
@@ -789,19 +2098,44 @@ def update_feed(rid: int):
         return _err("时间格式不对")
     note = (request.form.get("note") or "").strip()[:200]
     db = get_db()
-    db.execute(
-        "UPDATE feed_logs SET time = ?, type = ?, amount_ml = ?, note = ?, updated_at = ? WHERE id = ?",
-        (_to_utc_iso(dt), ftype, amount, note, utc_now(), rid),
+    time_utc = _to_utc_iso(dt)
+    product = _feed_product_selection(db, ftype, old_row=old)
+    new_pid = product["id"] if product is not None else None
+    changed = (
+        old["type"] != ftype
+        or int(old["amount_ml"] or 0) != amount
+        or (old["milk_product_id"] or None) != new_pid
     )
+    time_changed = old["time"] != time_utc
+    db.execute(
+        "UPDATE feed_logs SET time = ?, type = ?, amount_ml = ?, milk_product_id = ?, note = ?, updated_at = ? WHERE id = ?",
+        (time_utc, ftype, amount, new_pid, note, utc_now(), rid),
+    )
+    deduct_note = ""
+    if changed:
+        _milk_revert_feed(db, rid)
+        if product is not None:
+            info = _milk_deduct_feed(db, product, rid, amount, time_utc, _record_by())
+            deduct_note = f" · {product['name']} 扣 {_fmt_num(info['scoops'])} 勺"
+    elif time_changed:
+        db.execute(
+            "UPDATE milk_events SET time = ? WHERE feed_log_id = ? AND kind = 'consume'", (time_utc, rid)
+        )
     db.commit()
-    return _ok(f"已更新 · {FEED_TYPES[ftype]} {amount} ml")
+    night_tag = " · 夜奶" if _is_night_feed(time_utc) else ""
+    return _ok(f"已更新{night_tag} · {FEED_TYPES[ftype]} {amount} ml{deduct_note}")
 
 
 @bp.route("/records/feed/<int:rid>/delete", methods=["POST"])
 def delete_feed(rid: int):
-    """删除喂奶记录。"""
-    _delete_row("feed_logs", rid)
-    return _ok("已删除喂奶记录")
+    """删除喂奶记录；配方奶已扣的奶粉自动退回。"""
+    db = get_db()
+    _get_row("feed_logs", rid)
+    had_milk = bool(db.execute("SELECT 1 FROM milk_events WHERE feed_log_id = ? AND kind = 'consume' LIMIT 1", (rid,)).fetchone())
+    _milk_revert_feed(db, rid)
+    db.execute("DELETE FROM feed_logs WHERE id = ?", (rid,))
+    db.commit()
+    return _ok("已删除喂奶记录" + (" · 已退回奶粉扣减" if had_milk else ""))
 
 
 # ------------------------------------------------------------
@@ -901,81 +2235,165 @@ def delete_sleep(rid: int):
 
 
 # ------------------------------------------------------------
-# 排泄
+# 尿布（2027-01-01 改版：状态 / 颜色 / 性状 / 内容物 / 是否使用尿布 / 事件）
 # ------------------------------------------------------------
 def _read_diaper_form() -> tuple[dict, str | None]:
-    """读取并校验排泄表单。"""
-    kind = request.form.get("kind", "")
-    if kind not in DIAPER_KINDS:
-        return {}, "排泄类型不对（大便 / 小便 / 都有）"
+    """读取并校验尿布表单（湿只保留尿色；脏 / 混合保留便色 + 性状 + 内容物）。"""
+    status = (request.form.get("status") or "").strip()
+    if status not in DIAPER_STATUS:
+        return {}, "排泄状态不对（湿 / 脏 / 混合）"
     dt = _parse_local(request.form.get("time"))
     if dt is None:
         return {}, "时间格式不对"
-    amount = (request.form.get("amount") or "").strip()
-    consistency = (request.form.get("consistency") or "").strip()
+    used_raw = (request.form.get("used") or "1").strip()
+    if used_raw not in ("0", "1"):
+        return {}, "是否使用尿布不对"
+    used = used_raw == "1"
     color = (request.form.get("color") or "").strip()
-    if kind == "piss":
-        consistency, color = "", ""
-    if amount and amount not in DIAPER_AMOUNTS:
-        amount = ""
-    if consistency and consistency not in DIAPER_CONSISTENCIES:
-        consistency = ""
-    if color and color not in DIAPER_COLORS:
-        color = ""
+    if status == "wet":
+        if color not in URINE_COLORS:
+            color = "normal"
+        consistency, contents = "", ""
+    else:
+        if color not in STOOL_COLORS:
+            color = "golden"
+        consistency = (request.form.get("consistency") or "").strip()
+        if consistency not in DIAPER_CONSISTENCIES:
+            consistency = "soft_strip"
+        contents = ",".join(_csv_pick(request.form.get("contents"), DIAPER_CONTENTS))
+    events = ",".join(_csv_pick(request.form.get("events"), DIAPER_EVENTS)) if used else ""
     return {
-        "kind": kind,
+        "status": status,
         "time": _to_utc_iso(dt),
-        "amount": amount,
-        "consistency": consistency,
         "color": color,
+        "consistency": consistency,
+        "contents": contents,
+        "used": 1 if used else 0,
+        "sku_raw": (request.form.get("sku_id") or "").strip(),
+        "events": events,
         "note": (request.form.get("note") or "").strip()[:200],
         "dt": dt,
     }, None
 
 
+def _pick_diaper_sku(db, raw_sku, old_sku_id=None):
+    """决定本次使用尿布扣哪款：表单所选（需在用）→ 编辑时旧款 → 默认扣减款。"""
+    active = _diaper_products(db)
+    active_ids = {r["id"] for r in active}
+    if raw_sku:
+        try:
+            sid = int(raw_sku)
+        except ValueError:
+            sid = None
+        if sid in active_ids:
+            return next(r for r in active if r["id"] == sid)
+    if old_sku_id:
+        row = _diaper_by_id(db, old_sku_id)
+        if row is not None:
+            return row
+    return _default_diaper(db, create=True)
+
+
+def _add_diaper_consume(db, sku_id: int, diaper_log_id: int, time: str, record_by: str) -> None:
+    """记一条扣减流水（-1 片，记下当时单价，便于成本累计）。"""
+    sku = db.execute("SELECT price_cents FROM diaper_skus WHERE id = ?", (sku_id,)).fetchone()
+    db.execute(
+        "INSERT INTO diaper_events (sku_id, time, kind, pieces, unit_price_cents, diaper_log_id, note, record_by, created_at) "
+        "VALUES (?, ?, 'consume', -1, ?, ?, '', ?, ?)",
+        (sku_id, time, sku["price_cents"] if sku else None, diaper_log_id, record_by, utc_now()),
+    )
+
+
+def _delete_diaper_log(db, rid: int) -> None:
+    """删除尿布记录并连带删除它的扣减流水（流水删掉即自动把库存还回去）。"""
+    db.execute("DELETE FROM diaper_events WHERE diaper_log_id = ?", (rid,))
+    db.execute("DELETE FROM diaper_logs WHERE id = ?", (rid,))
+
+
+def _diaper_msg(fields: dict, sku=None) -> str:
+    """保存后的提示文案：状态 + 是否扣片 + 扣的哪款。"""
+    msg = f"已记录 · {DIAPER_STATUS[fields['status']]}"
+    msg += " · 已扣 1 片" if fields["used"] else " · 未使用尿布"
+    if fields["used"] and sku is not None:
+        msg += f"（{sku['name']}）"
+    return msg
+
+
 @bp.route("/records/diaper", methods=["POST"])
 def create_diaper():
-    """新增排泄记录（快记只带类型 + 当前时间；细节可选）。"""
+    """新增尿布记录：选「使用了」按所选或默认纸尿裤扣 1 片，选「未使用」不扣。"""
     fields, err = _read_diaper_form()
     if err:
         return _err(err)
     db = get_db()
+    by = _record_by()
+    sku = _pick_diaper_sku(db, fields["sku_raw"]) if fields["used"] else None
     now = utc_now()
     cur = db.execute(
-        "INSERT INTO diaper_logs (time, kind, amount, consistency, color, note, record_by, created_at, updated_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (fields["time"], fields["kind"], fields["amount"], fields["consistency"], fields["color"], fields["note"], _record_by(), now, now),
+        "INSERT INTO diaper_logs (time, status, color, consistency, contents, used_diaper, sku_id, events, note, record_by, created_at, updated_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (fields["time"], fields["status"], fields["color"], fields["consistency"], fields["contents"], fields["used"],
+         sku["id"] if sku is not None else None, fields["events"], fields["note"], by, now, now),
     )
+    rid = cur.lastrowid
+    if sku is not None:
+        _add_diaper_consume(db, sku["id"], rid, fields["time"], by)
     db.commit()
     target = f"/?date={fields['dt'].date().isoformat()}" if fields["dt"].date() != _today_local() else "/"
     return _ok(
-        f"已记录 · {DIAPER_KINDS[fields['kind']]}",
+        _diaper_msg(fields, sku),
         default_next="/",
-        undo={"op": "delete_row", "table": "diaper_logs", "id": cur.lastrowid, "next": (request.form.get("next") or target)},
+        undo={"op": "delete_row", "table": "diaper_logs", "id": rid, "next": (request.form.get("next") or target)},
     )
 
 
 @bp.route("/records/diaper/<int:rid>", methods=["POST"])
 def update_diaper(rid: int):
-    """编辑排泄记录。"""
-    _get_row("diaper_logs", rid)
+    """编辑尿布记录：状态 / 所选商品变化时同步扣减流水（同款改时间；换款旧款退回、新款补扣；未使用删流水）。"""
+    old = _get_row("diaper_logs", rid)
     fields, err = _read_diaper_form()
     if err:
         return _err(err)
     db = get_db()
+    by = _record_by()
+    old_used = bool(old["used_diaper"])
+    new_used = bool(fields["used"])
+    sku = _pick_diaper_sku(db, fields["sku_raw"], old["sku_id"]) if new_used else None
     db.execute(
-        "UPDATE diaper_logs SET time = ?, kind = ?, amount = ?, consistency = ?, color = ?, note = ?, updated_at = ? WHERE id = ?",
-        (fields["time"], fields["kind"], fields["amount"], fields["consistency"], fields["color"], fields["note"], utc_now(), rid),
+        "UPDATE diaper_logs SET time = ?, status = ?, color = ?, consistency = ?, contents = ?, used_diaper = ?, sku_id = ?, events = ?, note = ?, updated_at = ? WHERE id = ?",
+        (fields["time"], fields["status"], fields["color"], fields["consistency"], fields["contents"], fields["used"],
+         sku["id"] if sku is not None else None, fields["events"], fields["note"], utc_now(), rid),
     )
+    if new_used:
+        if old_used and old["sku_id"] and int(old["sku_id"]) == int(sku["id"]):
+            # 同一款：只改时间；历史遗留缺流水则补一条
+            cur = db.execute(
+                "UPDATE diaper_events SET time = ? WHERE diaper_log_id = ? AND kind = 'consume'",
+                (fields["time"], rid),
+            )
+            if cur.rowcount == 0:
+                _add_diaper_consume(db, sku["id"], rid, fields["time"], by)
+        else:
+            # 未使用→使用，或换款：删旧流水、按新款补扣
+            db.execute("DELETE FROM diaper_events WHERE diaper_log_id = ?", (rid,))
+            _add_diaper_consume(db, sku["id"], rid, fields["time"], by)
+    else:
+        db.execute("DELETE FROM diaper_events WHERE diaper_log_id = ?", (rid,))
     db.commit()
-    return _ok(f"已更新 · {DIAPER_KINDS[fields['kind']]}")
+    msg = f"已更新 · {DIAPER_STATUS[fields['status']]} · {'已扣 1 片' if new_used else '未使用尿布'}"
+    if new_used and sku is not None:
+        msg += f"（{sku['name']}）"
+    return _ok(msg)
 
 
 @bp.route("/records/diaper/<int:rid>/delete", methods=["POST"])
 def delete_diaper(rid: int):
-    """删除排泄记录。"""
-    _delete_row("diaper_logs", rid)
-    return _ok("已删除排泄记录")
+    """删除尿布记录（连带删除扣减流水，用过的 1 片自动退回当时那款）。"""
+    old = _get_row("diaper_logs", rid)
+    db = get_db()
+    _delete_diaper_log(db, rid)
+    db.commit()
+    return _ok("已删除尿布记录" + (" · 已退回 1 片" if old["used_diaper"] else ""))
 
 
 # ------------------------------------------------------------
@@ -1041,6 +2459,71 @@ def delete_growth(rid: int):
     """删除生长测量。"""
     _delete_row("growth_logs", rid)
     return _ok("已删除测量记录", default_next="/health?view=growth")
+
+
+# ------------------------------------------------------------
+# 体温记录
+# ------------------------------------------------------------
+def _read_temp_form() -> tuple[dict | None, str | None]:
+    """读取并校验体温表单；返回 (字段值, 错误文案)。"""
+    dt = _parse_local(request.form.get("time"))
+    if dt is None:
+        return None, "时间格式不对"
+    try:
+        temp_c = _float_or_none(request.form.get("temp_c"), 34.0, 42.0)
+    except ValueError as exc:
+        return None, f"体温不对：{exc}"
+    if temp_c is None:
+        return None, "请填写体温"
+    method = (request.form.get("method") or "").strip()
+    if method and method not in TEMP_METHODS:
+        return None, "测量方式不对"
+    note = (request.form.get("note") or "").strip()[:200]
+    return {"time": _to_utc_iso(dt), "temp_c": temp_c, "method": method, "note": note}, None
+
+
+@bp.route("/records/temp", methods=["POST"])
+def create_temp():
+    """新增体温记录。"""
+    fields, err = _read_temp_form()
+    if err:
+        return _err(err, default_next="/health?view=temp")
+    db = get_db()
+    now = utc_now()
+    cur = db.execute(
+        "INSERT INTO temp_logs (time, temp_c, method, note, record_by, created_at, updated_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (fields["time"], fields["temp_c"], fields["method"], fields["note"], _record_by(), now, now),
+    )
+    db.commit()
+    return _ok(
+        f"已记录 · 体温 {_fmt_num(fields['temp_c'])}℃",
+        default_next="/health?view=temp",
+        undo={"op": "delete_row", "table": "temp_logs", "id": cur.lastrowid},
+    )
+
+
+@bp.route("/records/temp/<int:rid>", methods=["POST"])
+def update_temp(rid: int):
+    """编辑体温记录。"""
+    _get_row("temp_logs", rid)
+    fields, err = _read_temp_form()
+    if err:
+        return _err(err, default_next="/health?view=temp")
+    db = get_db()
+    db.execute(
+        "UPDATE temp_logs SET time = ?, temp_c = ?, method = ?, note = ?, updated_at = ? WHERE id = ?",
+        (fields["time"], fields["temp_c"], fields["method"], fields["note"], utc_now(), rid),
+    )
+    db.commit()
+    return _ok("已更新体温记录", default_next="/health?view=temp")
+
+
+@bp.route("/records/temp/<int:rid>/delete", methods=["POST"])
+def delete_temp(rid: int):
+    """删除体温记录。"""
+    _delete_row("temp_logs", rid)
+    return _ok("已删除体温记录", default_next="/health?view=temp")
 
 
 # ------------------------------------------------------------
@@ -1313,7 +2796,15 @@ def undo():
     if op == "delete_row":
         table = payload.get("table")
         if table in UNDO_DELETE_TABLES:
-            db.execute(f"DELETE FROM {table} WHERE id = ?", (payload.get("id"),))
+            if table == "diaper_logs":
+                # 尿布记录撤销时连带删掉扣减流水，库存自动恢复
+                _delete_diaper_log(db, payload.get("id"))
+            elif table == "feed_logs":
+                # 喂奶记录撤销时退回已扣的奶粉
+                _milk_revert_feed(db, payload.get("id"))
+                db.execute("DELETE FROM feed_logs WHERE id = ?", (payload.get("id"),))
+            else:
+                db.execute(f"DELETE FROM {table} WHERE id = ?", (payload.get("id"),))
     elif op == "sleep_reopen":
         db.execute("UPDATE sleep_sessions SET end_at = NULL, updated_at = ? WHERE id = ?", (now, payload.get("id")))
     elif op == "med_create":
@@ -1393,10 +2884,19 @@ def _chart_data(records: list[dict], metric_key: str) -> dict | None:
     }
 
 
+def _temp_status(temp_c: float) -> dict:
+    """体温状态：按常用婴幼儿参考区间粗分（<36℃ 偏低，≥37.3℃ 发热）。"""
+    if temp_c < 36.0:
+        return {"key": "low", "label": "偏低"}
+    if temp_c >= 37.3:
+        return {"key": "fever", "label": "发热"}
+    return {"key": "normal", "label": "正常"}
+
+
 def _health_context(view: str, metric: str) -> dict:
-    """组装健康页数据：生长 / 疫苗 / 用药三段。"""
+    """组装健康页数据：生长 / 疫苗 / 用药 / 体温四段。"""
     db = get_db()
-    if view not in ("growth", "vax", "med"):
+    if view not in ("growth", "vax", "med", "temp"):
         view = "growth"
     if metric not in GROWTH_METRICS:
         metric = "weight"
@@ -1465,6 +2965,30 @@ def _health_context(view: str, metric: str) -> dict:
             }
         )
 
+    # 体温
+    temp_rows = []
+    for r in db.execute("SELECT * FROM temp_logs ORDER BY time DESC, id DESC").fetchall():
+        row = dict(r)
+        st = _temp_status(row["temp_c"])
+        temp_rows.append(
+            {
+                **row,
+                "time_hhmm": _hhmm(row["time"]),
+                "time_local": _local_input(row["time"]),
+                "day_label": _rel_day_of_utc(row["time"]),
+                "temp_text": _fmt_num(row["temp_c"]),
+                "status": st,
+                "values_text": f"{_fmt_num(row['temp_c'])}℃" + (f" · {row['method']}" if row["method"] else ""),
+            }
+        )
+    latest_temp = None
+    if temp_rows:
+        top = temp_rows[0]
+        latest_temp = {
+            **top,
+            "time_text": f"{top['day_label']} {top['time_hhmm']}",
+        }
+
     return {
         "active_tab": "health",
         "view": view,
@@ -1481,12 +3005,15 @@ def _health_context(view: str, metric: str) -> dict:
         "med_intervals": MED_INTERVALS,
         "med_quick": MED_QUICK,
         "vax_program": VAX_PROGRAM,
+        "temp_rows": temp_rows,
+        "latest_temp": latest_temp,
+        "temp_methods": TEMP_METHODS,
     }
 
 
 @bp.route("/health")
 def health():
-    """健康页：生长 / 疫苗 / 用药。"""
+    """健康页：生长 / 疫苗 / 用药/补剂 / 体温。"""
     view = (request.args.get("view") or "growth").strip()
     metric = (request.args.get("metric") or "weight").strip()
     return render_template("health.html", **_health_context(view, metric))

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -125,6 +126,10 @@ def test_legacy_db_migration_splits_quantity_assigns_categories_and_adds_home_it
         # 清单类型：老库补 kind 列，待产物资清单=supply，其他=todo
         kinds = {r["name"]: r["kind"] for r in conn.execute("SELECT name, kind FROM lists")}
         assert kinds == {"待产物资清单": "supply", "产后爸爸必做": "todo"}
+        # 老库补 updated_at（最近编辑时间）并用已有时间回填，不为空
+        updated = {r["name"]: r["updated_at"] for r in conn.execute("SELECT name, updated_at FROM lists")}
+        assert all(updated.values())
+        assert updated["产后爸爸必做"] == "2026-12-21T00:00:00Z"
     finally:
         conn.close()
 
@@ -189,6 +194,86 @@ def test_grouped_lists_page_and_amount_totals(tmp_path, monkeypatch):
     assert 'id="itCatPick"' not in html and 'id="itPrice"' not in html and 'id="itBrand"' not in html
     assert 'id="itTitle"' in html and 'id="itNote"' in html
     assert 'id="btnFabAdd"' in html
+
+
+def _chip_order(html: str) -> list[int]:
+    """从清单页取顶部清单标签的顺序（按 data-list-id）。"""
+    return [int(m) for m in re.findall(r'class="lchip[^"]*"[^>]*data-list-id="(\d+)"', html)]
+
+
+def test_lists_sorted_by_last_edit_and_last_edited_opens_by_default(tmp_path, monkeypatch):
+    monkeypatch.setenv("FEEDING_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("FEEDING_DISABLE_BACKUP", "1")
+    app = create_app({"TESTING": True, "SECRET_KEY": "test-secret", "SESSION_COOKIE_SECURE": False})
+    client = app.test_client()
+    setup_and_login(client)
+
+    conn = connect(app.config["DB_PATH"])
+    ids = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM lists")}
+    item2 = conn.execute(
+        "SELECT id FROM list_items WHERE list_id = ? ORDER BY sort, id LIMIT 1", (ids["产后爸爸必做"],)
+    ).fetchone()
+    item1 = conn.execute(
+        "SELECT id FROM list_items WHERE list_id = ? ORDER BY sort, id LIMIT 1", (ids["待产物资清单"],)
+    ).fetchone()
+    conn.close()
+
+    # 种子刚导入：三份清单编辑时间相同，按原顺序，默认打开第一份
+    html = client.get("/lists").get_data(as_text=True)
+    assert _chip_order(html) == [ids["待产物资清单"], ids["产后爸爸必做"], ids["自定义"]]
+    assert f'id="todoList" data-list-id="{ids["待产物资清单"]}"' in html
+
+    # 可控时钟：每次写操作前进一秒，模拟先后编辑
+    clock = {"n": 0}
+
+    def fake_now():
+        clock["n"] += 1
+        return (datetime.now(timezone.utc) + timedelta(seconds=clock["n"])).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    monkeypatch.setattr("app.main.utc_now", fake_now)
+    token = csrf_of(html)
+
+    # 编辑「产后爸爸必做」的条目 → 它排最前，不带 list 参数进来默认打开它
+    client.post(
+        f"/items/{item2['id']}",
+        data={"csrf_token": token, "title": "提前走一遍去医院的路", "note": "改过"},
+    )
+    html = client.get("/lists").get_data(as_text=True)
+    assert _chip_order(html) == [ids["产后爸爸必做"], ids["待产物资清单"], ids["自定义"]]
+    assert f'id="todoList" data-list-id="{ids["产后爸爸必做"]}"' in html
+    assert "改过" in html
+
+    # 勾选「待产物资清单」的条目 → 它排最前
+    r = client.post(
+        f"/api/items/{item1['id']}/toggle",
+        json={"checked": True, "by": "妈妈"},
+        headers={"X-CSRF-Token": token},
+    )
+    assert r.status_code == 200
+    html = client.get("/lists").get_data(as_text=True)
+    assert _chip_order(html) == [ids["待产物资清单"], ids["产后爸爸必做"], ids["自定义"]]
+    assert f'id="todoList" data-list-id="{ids["待产物资清单"]}"' in html
+
+    # 给「自定义」新增条目 → 它排最前，默认打开它
+    client.post(
+        f"/lists/{ids['自定义']}/items",
+        data={"csrf_token": token, "title": "买婴儿床", "note": ""},
+    )
+    html = client.get("/lists").get_data(as_text=True)
+    assert _chip_order(html) == [ids["自定义"], ids["待产物资清单"], ids["产后爸爸必做"]]
+    assert f'id="todoList" data-list-id="{ids["自定义"]}"' in html
+    assert "买婴儿床" in html
+
+    # 删除「产后爸爸必做」的条目 → 它排最前
+    client.post(f"/items/{item2['id']}/delete", data={"csrf_token": token})
+    html = client.get("/lists").get_data(as_text=True)
+    assert _chip_order(html) == [ids["产后爸爸必做"], ids["自定义"], ids["待产物资清单"]]
+    assert f'id="todoList" data-list-id="{ids["产后爸爸必做"]}"' in html
+
+    # 用 URL 指定看另一份：仍能正常切过去，且不改变排序
+    html = client.get(f"/lists?list={ids['待产物资清单']}").get_data(as_text=True)
+    assert f'id="todoList" data-list-id="{ids["待产物资清单"]}"' in html
+    assert _chip_order(html) == [ids["产后爸爸必做"], ids["自定义"], ids["待产物资清单"]]
 
 
 def test_todo_list_ignores_supply_fields_and_new_supply_list_works(tmp_path, monkeypatch):

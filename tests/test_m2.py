@@ -68,22 +68,49 @@ def test_record_page_loads_with_empty_state_and_four_tabs(client):
     html = client.get("/").get_data(as_text=True)
     assert "今天" in html and "设置宝宝出生日期" in html
     assert "今日时间线" in html and "今天还没有记录" in html
-    assert "喂奶" in html and "开始睡眠" in html and "大便" in html
+    assert "喂奶" in html and "开始睡眠" in html and "混合" in html
+    assert 'aria-label="快速记录尿布"' in html and 'id="quickDiaperTime"' in html
     # 底部四个 tab：记录 / 清单 / 健康 / 统计
     for label in ("记录", "清单", "健康", "统计"):
         assert f">{label}" in html
-    assert "宝宝资产库即将上线" in client.get("/stats").get_data(as_text=True)
+    stats_html = client.get("/stats").get_data(as_text=True)
+    assert "纸尿裤" in stats_html and "囤货入库" in stats_html and "库存校准" in stats_html
 
 
 def test_health_pages_render(client):
     setup_and_login(client)
-    for view in ("growth", "vax", "med"):
+    for view in ("growth", "vax", "med", "temp"):
         r = client.get(f"/health?view={view}")
         assert r.status_code == 200
     html = client.get("/health?view=vax").get_data(as_text=True)
     assert "还没设置宝宝出生日期" in html
     html = client.get("/health?view=growth").get_data(as_text=True)
     assert "至少两次测量后显示曲线" in html
+
+
+def test_versioned_static_asset_is_immutable(client):
+    """带版本号的 JS/CSS 使用长期缓存，页面引用同一版本号。"""
+    version = client.application.config["ASSET_VERSION"]
+    r = client.get(f"/static/app.js?v={version}")
+    assert r.status_code == 200
+    assert "immutable" in r.headers["Cache-Control"]
+    assert f"app.js?v={version}" in client.get("/setup").get_data(as_text=True)
+
+
+def test_ajax_field_error_keeps_dialog_and_field(client):
+    """清单名称为空时返回字段级 JSON 错误，供前端留在弹窗内提示。"""
+    setup_and_login(client)
+    token = token_of(client)
+    r = client.post(
+        "/lists",
+        data={"csrf_token": token, "name": "", "kind": "todo"},
+        headers={"X-Requested-With": "fetch"},
+    )
+    assert r.status_code == 400
+    data = r.get_json()
+    assert data["ok"] is False
+    assert data["field_errors"][0]["dialog"] == "newListDialog"
+    assert data["field_errors"][0]["field"] == "nlName"
 
 
 # ------------------------------------------------------------
@@ -112,6 +139,70 @@ def test_feed_create_shows_on_timeline_and_undo(client, app):
     db = db_of(app)
     assert db.execute("SELECT COUNT(*) AS n FROM feed_logs").fetchone()["n"] == 0
     db.close()
+
+
+def test_feed_night_tag_auto_by_local_time(client, app):
+    """夜奶标签按上海本地 00:00–06:00 自动推导，改时间后同步。"""
+    setup_and_login(client)
+    token = token_of(client)
+    day = datetime.now(SH).date().isoformat()
+
+    def add_feed(hhmm, amount="100"):
+        return client.post(
+            "/records/feed",
+            data={"csrf_token": token, "type": "formula", "amount_ml": amount, "time": f"{day}T{hhmm}", "record_by": "爸爸", "next": "/"},
+            follow_redirects=True,
+        ).get_data(as_text=True)
+
+    # 00:00 与 05:59 都算夜奶，06:00 与白天不算
+    assert "已记录 · 夜奶" in add_feed("00:00")
+    assert "已记录 · 夜奶" in add_feed("05:59")
+    assert "已记录 · 夜奶" not in add_feed("06:00")
+    assert "已记录 · 夜奶" not in add_feed("14:30")
+
+    html = client.get("/").get_data(as_text=True)
+    assert html.count("data-night-tag") == 2
+
+    # 把 06:00 那条改到 02:00 → 自动变成夜奶
+    from app.records import _parse_local, _to_utc_iso
+
+    db = db_of(app)
+    rid = db.execute("SELECT id FROM feed_logs WHERE time = ?", (_to_utc_iso(_parse_local(f"{day}T06:00")),)).fetchone()["id"]
+    db.close()
+    r = client.post(
+        f"/records/feed/{rid}",
+        data={"csrf_token": token, "type": "formula", "amount_ml": "100", "time": f"{day}T02:00", "record_by": "爸爸"},
+        follow_redirects=True,
+    )
+    assert "已更新 · 夜奶" in r.get_data(as_text=True)
+    assert client.get("/").get_data(as_text=True).count("data-night-tag") == 3
+
+
+def test_feed_ajax_form_returns_json_and_validation_error(client, app):
+    """fetch 表单一次 POST 即返回 JSON 成功/错误，不再依赖 302 整页跳转。"""
+    setup_and_login(client)
+    token = token_of(client)
+    headers = {"X-Requested-With": "fetch"}
+    r = client.post(
+        "/records/feed",
+        data={"csrf_token": token, "type": "formula", "amount_ml": "120", "time": local_now(), "record_by": "爸爸", "next": "/"},
+        headers=headers,
+    )
+    assert r.status_code == 200
+    assert r.is_json
+    data = r.get_json()
+    assert data["ok"] is True and data["redirect"] == "/" and data["undo"] is True
+    assert "已记录" in data["message"]
+    assert "Location" not in r.headers
+
+    r = client.post(
+        "/records/feed",
+        data={"csrf_token": token, "type": "juice", "amount_ml": "90", "time": local_now()},
+        headers=headers,
+    )
+    assert r.status_code == 400
+    assert r.get_json()["ok"] is False
+    assert "喂奶类型不对" in r.get_json()["message"]
 
 
 def test_feed_edit_and_delete_and_validation(client, app):
@@ -198,32 +289,40 @@ def test_sleep_toggle_and_manual_records(client, app):
 def test_diaper_quick_create_edit_delete(client, app):
     setup_and_login(client)
     token = token_of(client)
-    r = client.post("/records/diaper", data={"csrf_token": token, "kind": "both", "time": local_now(), "record_by": "奶奶", "next": "/"}, follow_redirects=True)
+    # 快记：只带状态 + 时间 → 默认使用了、正常、已扣 1 片
+    r = client.post("/records/diaper", data={"csrf_token": token, "status": "wet", "time": local_now(), "record_by": "奶奶", "next": "/"}, follow_redirects=True)
     html = r.get_data(as_text=True)
-    assert "已记录 · 大便 + 小便" in html
+    assert "已记录 · 小便 · 湿 · 已扣 1 片" in html
     db = db_of(app)
     row = db.execute("SELECT * FROM diaper_logs").fetchone()
-    assert row["kind"] == "both" and row["record_by"] == "奶奶"
+    assert row["status"] == "wet" and row["color"] == "normal" and row["used_diaper"] == 1 and row["record_by"] == "奶奶"
     rid = row["id"]
+    assert db.execute("SELECT pieces FROM diaper_events WHERE diaper_log_id = ?", (rid,)).fetchone()["pieces"] == -1
     db.close()
+    # 编辑成大便（脏）+ 性状 / 内容物 / 事件
     r = client.post(
         f"/records/diaper/{rid}",
-        data={"csrf_token": token, "kind": "poop", "time": local_now(), "amount": "中", "consistency": "糊状", "color": "黄", "note": "正常", "record_by": "妈妈"},
+        data={"csrf_token": token, "status": "dirty", "time": local_now(), "color": "brown_yellow", "consistency": "thick",
+              "contents": "curd,mucus", "used": "1", "events": "leak_poop", "note": "有点稀", "record_by": "妈妈"},
         follow_redirects=True,
     )
     html = r.get_data(as_text=True)
-    assert "已更新 · 大便" in html and "糊状 · 黄 · 中" in html and "正常" in html
-    # 小便会清掉性状 / 颜色
+    assert "已更新 · 大便 · 脏 · 已扣 1 片" in html and "棕黄" in html and "粘稠" in html and "奶瓣、粘液" in html and "漏便" in html and "有点稀" in html
+    db = db_of(app)
+    row = db.execute("SELECT * FROM diaper_logs WHERE id = ?", (rid,)).fetchone()
+    assert row["status"] == "dirty" and row["color"] == "brown_yellow" and row["consistency"] == "thick"
+    assert row["contents"] == "curd,mucus" and row["events"] == "leak_poop"
+    # 改成小便（湿）：性状 / 内容物清空
     client.post(
         f"/records/diaper/{rid}",
-        data={"csrf_token": token, "kind": "piss", "time": local_now(), "consistency": "糊状", "color": "黄", "amount": "多", "record_by": "妈妈"},
+        data={"csrf_token": token, "status": "wet", "time": local_now(), "consistency": "thick", "contents": "curd", "used": "1", "events": "leak_piss", "record_by": "妈妈"},
     )
     db = db_of(app)
     row = db.execute("SELECT * FROM diaper_logs WHERE id = ?", (rid,)).fetchone()
-    assert row["kind"] == "piss" and row["consistency"] == "" and row["color"] == "" and row["amount"] == "多"
+    assert row["status"] == "wet" and row["consistency"] == "" and row["contents"] == "" and row["events"] == "leak_piss"
     db.close()
     r = client.post(f"/records/diaper/{rid}/delete", data={"csrf_token": token}, follow_redirects=True)
-    assert "已删除排泄记录" in r.get_data(as_text=True)
+    assert "已删除尿布记录" in r.get_data(as_text=True)
 
 
 # ------------------------------------------------------------
@@ -247,7 +346,8 @@ def test_history_view_shows_day_summary_and_hides_inputs(client, app):
         (f"{yesterday.isoformat()}T01:00:00Z", f"{yesterday.isoformat()}T03:00:00Z"),
     )
     db.execute(
-        "INSERT INTO diaper_logs (time, kind, amount, consistency, color, note, record_by, created_at, updated_at) VALUES (?, 'poop', '', '', '', '', '奶奶', '', '')",
+        "INSERT INTO diaper_logs (time, status, color, consistency, contents, used_diaper, events, note, record_by, created_at, updated_at) "
+        "VALUES (?, 'dirty', 'golden', 'soft_strip', '', 1, '', '', '奶奶', '', '')",
         (f"{yesterday.isoformat()}T04:00:00Z",),
     )
     db.commit()
@@ -256,7 +356,7 @@ def test_history_view_shows_day_summary_and_hides_inputs(client, app):
     html = client.get(f"/?date={yesterday.isoformat()}").get_data(as_text=True)
     assert "母乳 70 ml · 奶粉 80 ml" in html and "150" in html
     assert "当日睡眠" in html and "2 小时" in html
-    assert "大便 1 次 · 小便 0 次" in html
+    assert "尿布 1 片 · 湿 0 · 脏 1" in html
     assert "前一天" in html and "回到今天" in html
     # 历史视图隐藏大按钮与补录
     assert 'id="btnFeed"' not in html and 'id="btnBackfill"' not in html
@@ -306,6 +406,66 @@ def test_growth_crud_and_chart(client, app):
     assert "已删除测量记录" in r.get_data(as_text=True)
     db = db_of(app)
     assert db.execute("SELECT COUNT(*) AS n FROM growth_logs").fetchone()["n"] == 1
+    db.close()
+
+
+# ------------------------------------------------------------
+# 体温
+# ------------------------------------------------------------
+def test_temp_crud_status_and_undo(client, app):
+    setup_and_login(client)
+    token = token_of(client)
+    now = local_now()
+    r = client.post(
+        "/records/temp",
+        data={"csrf_token": token, "time": now, "temp_c": "36.6", "method": "耳温", "note": "睡醒", "record_by": "妈妈", "next": "/health?view=temp"},
+        follow_redirects=True,
+    )
+    html = r.get_data(as_text=True)
+    assert "已记录 · 体温 36.6℃" in html
+    assert "36.6" in html and "最新体温" in html and "正常" in html and "耳温" in html
+    db = db_of(app)
+    row = db.execute("SELECT * FROM temp_logs").fetchone()
+    assert row["temp_c"] == 36.6 and row["method"] == "耳温" and row["record_by"] == "妈妈"
+    rid = row["id"]
+    db.close()
+    # 撤销后记录消失
+    r = client.post("/records/undo", data={"csrf_token": token}, follow_redirects=True)
+    assert "已撤销" in r.get_data(as_text=True)
+    db = db_of(app)
+    assert db.execute("SELECT COUNT(*) AS n FROM temp_logs").fetchone()["n"] == 0
+    db.close()
+
+    # 发热状态 + 编辑 + 删除
+    r = client.post(
+        "/records/temp",
+        data={"csrf_token": token, "time": now, "temp_c": "38.2", "method": "腋温", "record_by": "爸爸"},
+        follow_redirects=True,
+    )
+    assert "发热" in r.get_data(as_text=True)
+    db = db_of(app)
+    rid = db.execute("SELECT id FROM temp_logs").fetchone()["id"]
+    db.close()
+    r = client.post(
+        f"/records/temp/{rid}",
+        data={"csrf_token": token, "time": now, "temp_c": "35.6", "method": "额温", "note": "复查", "record_by": "爸爸"},
+        follow_redirects=True,
+    )
+    assert "已更新体温记录" in r.get_data(as_text=True)
+    assert "偏低" in r.get_data(as_text=True) and "额温" in r.get_data(as_text=True)
+    db = db_of(app)
+    row = db.execute("SELECT * FROM temp_logs WHERE id = ?", (rid,)).fetchone()
+    assert row["temp_c"] == 35.6 and row["method"] == "额温" and row["note"] == "复查"
+    db.close()
+    # 非法值被拒绝
+    r = client.post("/records/temp", data={"csrf_token": token, "time": now, "temp_c": "45.0"}, follow_redirects=True)
+    assert "体温不对" in r.get_data(as_text=True)
+    r = client.post("/records/temp", data={"csrf_token": token, "time": now, "temp_c": ""}, follow_redirects=True)
+    assert "请填写体温" in r.get_data(as_text=True)
+    r = client.post(f"/records/temp/{rid}/delete", data={"csrf_token": token}, follow_redirects=True)
+    assert "已删除体温记录" in r.get_data(as_text=True)
+    db = db_of(app)
+    assert db.execute("SELECT COUNT(*) AS n FROM temp_logs").fetchone()["n"] == 0
     db.close()
 
 
@@ -459,17 +619,52 @@ def test_med_record_and_reminder_actions_with_undo(client, app):
 
 
 # ------------------------------------------------------------
+# 健康数据进入时间线
+# ------------------------------------------------------------
+def test_health_records_show_on_timeline(client, app):
+    setup_and_login(client)
+    token = token_of(client)
+    now = local_now()
+    today = datetime.now(SH).date().isoformat()
+    client.post("/records/temp", data={"csrf_token": token, "time": now, "temp_c": "38.1", "method": "耳温", "note": "发烧", "record_by": "妈妈"})
+    client.post("/records/growth", data={"csrf_token": token, "date": today, "weight_kg": "4.5", "record_by": "爸爸"})
+    client.post("/records/vaccine", data={"csrf_token": token, "name": "13 价肺炎疫苗", "dose_no": "1", "date": today, "record_by": "爸爸"})
+
+    html = client.get("/").get_data(as_text=True)
+    assert "体温 38.1℃ · 耳温" in html and "发热" in html
+    assert "生长测量 · 体重 4.5kg" in html
+    assert "疫苗 · 13 价肺炎疫苗 第 1 剂" in html
+    assert "3 条" in html
+    # 健康记录在时间线里改为点开编辑弹层，不再跳转健康页
+    assert 'data-kind="temp"' in html and 'data-temp="38.1"' in html
+    assert 'data-kind="growth"' in html and 'data-weight="4.5"' in html
+    assert 'data-kind="vax"' in html and 'data-dose="1"' in html
+    assert 'id="tempDialog"' in html and 'id="growthDialog"' in html and 'id="vaxDialog"' in html
+    # 记录页与健康页共用弹层：体温的测量方式选项必须渲染出来（否则弹层里是空的）
+    assert 'data-method="耳温"' in html and 'data-method="腋温"' in html and 'id="tMethodPills"' in html
+    assert '<a class="tl-row tl-link" href="/health?view=temp"' not in html
+    assert '<a class="tl-row tl-link" href="/health?view=growth"' not in html
+    assert '<a class="tl-row tl-link" href="/health?view=vax"' not in html
+
+    # 其他日期不串入
+    other = (datetime.now(SH).date() - timedelta(days=1)).isoformat()
+    html = client.get(f"/?date={other}").get_data(as_text=True)
+    assert "体温 38.1℃" not in html and "生长测量 · 体重 4.5kg" not in html
+
+
+# ------------------------------------------------------------
 # 导出
 # ------------------------------------------------------------
 def test_exports_include_m2_records(client, app):
     setup_and_login(client)
     token = token_of(client)
     client.post("/records/feed", data={"csrf_token": token, "type": "formula", "amount_ml": "100", "time": local_now(), "record_by": "爸爸"})
-    client.post("/records/diaper", data={"csrf_token": token, "kind": "piss", "time": local_now(), "record_by": "妈妈"})
+    client.post("/records/diaper", data={"csrf_token": token, "status": "wet", "time": local_now(), "record_by": "妈妈"})
+    client.post("/records/temp", data={"csrf_token": token, "time": local_now(), "temp_c": "36.8", "method": "耳温", "record_by": "爸爸"})
 
     data = json.loads(client.get("/export.json").get_data(as_text=True))
     assert data["version"] == 2
-    assert len(data["feed_logs"]) == 1 and len(data["diaper_logs"]) == 1
+    assert len(data["feed_logs"]) == 1 and len(data["diaper_logs"]) == 1 and len(data["temp_logs"]) == 1
     for key in ("sleep_sessions", "growth_logs", "vaccine_records", "med_logs", "med_reminders", "baby"):
         assert key in data
     assert "passcode_hash" not in json.dumps(data, ensure_ascii=False)
@@ -478,4 +673,5 @@ def test_exports_include_m2_records(client, app):
     assert r.status_code == 200
     text = r.get_data(as_text=True)
     assert text.startswith("\ufeff")
-    assert "喂奶" in text and "奶粉 100 ml" in text and "排泄" in text
+    assert data["diaper_skus"] and data["diaper_events"]
+    assert "喂奶" in text and "奶粉 100 ml" in text and "尿布" in text and "体温" in text and "36.8℃" in text

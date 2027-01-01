@@ -69,18 +69,23 @@ def _list_caregivers():
 
 
 def _list_summaries():
-    """清单列表 + 每份清单的完成数/总数。"""
+    """清单列表 + 每份清单的完成数/总数，最近编辑过的排最前。"""
     return get_db().execute(
         """
-        SELECT l.id, l.name, l.kind, l.is_seed, l.sort, l.created_at,
+        SELECT l.id, l.name, l.kind, l.is_seed, l.sort, l.created_at, l.updated_at,
                COUNT(i.id) AS total,
                COALESCE(SUM(CASE WHEN i.checked_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS done
         FROM lists l
         LEFT JOIN list_items i ON i.list_id = l.id
         GROUP BY l.id
-        ORDER BY l.sort, l.id
+        ORDER BY l.updated_at DESC, l.sort, l.id
         """
     ).fetchall()
+
+
+def _touch_list(db, list_id: int, now: str | None = None) -> None:
+    """记录清单最近一次被改动的时间（调用方负责 commit）。"""
+    db.execute("UPDATE lists SET updated_at = ? WHERE id = ?", (now or utc_now(), list_id))
 
 
 def _active_list(lists, wanted_id):
@@ -285,8 +290,8 @@ def import_seed_lists():
     base_sort = _next_sort("lists")
     for idx, seed in enumerate(SEED_LISTS):
         cur = db.execute(
-            "INSERT INTO lists (name, kind, sort, is_seed, created_at) VALUES (?, ?, ?, 1, ?)",
-            (seed["name"], seed.get("kind", "todo"), base_sort + idx, now),
+            "INSERT INTO lists (name, kind, sort, is_seed, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)",
+            (seed["name"], seed.get("kind", "todo"), base_sort + idx, now, now),
         )
         list_id = cur.lastrowid
         if first_id is None:
@@ -328,9 +333,10 @@ def create_list():
     if kind not in ("todo", "supply"):
         kind = "todo"
     db = get_db()
+    now = utc_now()
     cur = db.execute(
-        "INSERT INTO lists (name, kind, sort, is_seed, created_at) VALUES (?, ?, ?, 0, ?)",
-        (name, kind, _next_sort("lists"), utc_now()),
+        "INSERT INTO lists (name, kind, sort, is_seed, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?)",
+        (name, kind, _next_sort("lists"), now, now),
     )
     db.commit()
     flash(f"已新建清单「{name}」。", "ok")
@@ -365,6 +371,7 @@ def create_item(list_id: int):
     if err:
         flash(err, "error")
         return redirect(url_for("main.lists", list=list_id))
+    now = utc_now()
     db.execute(
         "INSERT INTO list_items (list_id, category, title, brand, qty, unit, price_cents, note, sort, created_at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -378,9 +385,10 @@ def create_item(list_id: int):
             fields["price_cents"],
             fields["note"],
             _next_sort("list_items", "list_id = ?", (list_id,)),
-            utc_now(),
+            now,
         ),
     )
+    _touch_list(db, list_id, now)
     db.commit()
     flash(f"已添加到「{lst['name']}」。", "ok")
     return redirect(url_for("main.lists", list=list_id))
@@ -408,6 +416,7 @@ def update_item(item_id: int):
             item_id,
         ),
     )
+    _touch_list(db, item["list_id"])
     db.commit()
     flash("已更新条目。", "ok")
     return redirect(url_for("main.lists", list=item["list_id"]))
@@ -419,6 +428,7 @@ def delete_item(item_id: int):
     item = _get_item(item_id)
     db = get_db()
     db.execute("DELETE FROM list_items WHERE id = ?", (item_id,))
+    _touch_list(db, item["list_id"])
     db.commit()
     flash("已删除条目。", "ok")
     return redirect(url_for("main.lists", list=item["list_id"]))
@@ -447,6 +457,7 @@ def toggle_item(item_id: int):
     else:
         checked_at = None
         db.execute("UPDATE list_items SET checked_at = NULL, checked_by = '' WHERE id = ?", (item_id,))
+    _touch_list(db, item["list_id"])
     db.commit()
     # 返回刷新后的整份清单统计与该条目所在分组的统计，供前端即时更新进度条、总额与分组头
     all_items = [_decorate_item(r) for r in _list_items(item["list_id"])]
@@ -552,7 +563,9 @@ def _export_payload() -> dict:
     """导出数据：清单 / 条目 / 记录人（不含口令哈希等敏感配置）。"""
     db = get_db()
     lists_out = []
-    for lst in db.execute("SELECT id, name, kind, is_seed, created_at FROM lists ORDER BY sort, id").fetchall():
+    for lst in db.execute(
+        "SELECT id, name, kind, is_seed, created_at, updated_at FROM lists ORDER BY sort, id"
+    ).fetchall():
         items = db.execute(
             f"SELECT {ITEM_COLS} FROM list_items WHERE list_id = ? ORDER BY sort, id",
             (lst["id"],),
@@ -563,6 +576,7 @@ def _export_payload() -> dict:
                 "kind": lst["kind"],
                 "is_seed": bool(lst["is_seed"]),
                 "created_at": lst["created_at"],
+                "updated_at": lst["updated_at"],
                 "items": [
                     {
                         "id": it["id"],
@@ -584,14 +598,20 @@ def _export_payload() -> dict:
             }
         )
     caregivers = [row["name"] for row in _list_caregivers()]
-    # M2 记录：喂奶 / 睡眠 / 排泄 / 生长 / 疫苗 / 用药 / 用药提醒 / 宝宝生日
+    # M2 记录：喂奶 / 睡眠 / 尿布 / 生长 / 体温 / 疫苗 / 用药 / 用药提醒 / 宝宝生日
     baby = db.execute("SELECT birth_date, updated_at FROM baby_profile WHERE id = 1").fetchone()
     records_out = {
         "baby": {"birth_date": baby["birth_date"] if baby else None},
         "feed_logs": [dict(r) for r in db.execute("SELECT * FROM feed_logs ORDER BY time, id").fetchall()],
         "sleep_sessions": [dict(r) for r in db.execute("SELECT * FROM sleep_sessions ORDER BY start_at, id").fetchall()],
         "diaper_logs": [dict(r) for r in db.execute("SELECT * FROM diaper_logs ORDER BY time, id").fetchall()],
+        "diaper_skus": [dict(r) for r in db.execute("SELECT * FROM diaper_skus ORDER BY id").fetchall()],
+        "diaper_events": [dict(r) for r in db.execute("SELECT * FROM diaper_events ORDER BY time, id").fetchall()],
+        "milk_products": [dict(r) for r in db.execute("SELECT * FROM milk_products ORDER BY id").fetchall()],
+        "milk_cans": [dict(r) for r in db.execute("SELECT * FROM milk_cans ORDER BY id").fetchall()],
+        "milk_events": [dict(r) for r in db.execute("SELECT * FROM milk_events ORDER BY time, id").fetchall()],
         "growth_logs": [dict(r) for r in db.execute("SELECT * FROM growth_logs ORDER BY date, id").fetchall()],
+        "temp_logs": [dict(r) for r in db.execute("SELECT * FROM temp_logs ORDER BY time, id").fetchall()],
         "vaccine_records": [dict(r) for r in db.execute("SELECT * FROM vaccine_records ORDER BY date, id").fetchall()],
         "med_logs": [dict(r) for r in db.execute("SELECT * FROM med_logs ORDER BY time, id").fetchall()],
         "med_reminders": [dict(r) for r in db.execute("SELECT * FROM med_reminders ORDER BY id").fetchall()],
@@ -620,7 +640,7 @@ def export_json():
 
 @bp.route("/export/records.csv")
 def export_records_csv():
-    """导出全部记录为 CSV（喂奶 / 睡眠 / 排泄 / 生长 / 疫苗 / 用药，带 BOM）。"""
+    """导出全部记录为 CSV（喂奶 / 睡眠 / 尿布 / 生长 / 体温 / 疫苗 / 用药，带 BOM）。"""
     db = get_db()
     buf = io.StringIO()
     writer = csv.writer(buf)
@@ -635,14 +655,32 @@ def export_records_csv():
 
     for r in db.execute("SELECT * FROM feed_logs ORDER BY time, id"):
         label = "母乳" if r["type"] == "breast_milk" else "奶粉"
-        writer.writerow(["喂奶", ts(r["time"]), f"{label} {r['amount_ml']} ml", r["note"], r["record_by"]])
+        from .records import _is_night_feed
+
+        night = " · 夜奶" if _is_night_feed(r["time"]) else ""
+        writer.writerow(["喂奶", ts(r["time"]), f"{label} {r['amount_ml']} ml{night}", r["note"], r["record_by"]])
     for r in db.execute("SELECT * FROM sleep_sessions ORDER BY start_at, id"):
         end = ts(r["end_at"]) if r["end_at"] else "进行中"
         writer.writerow(["睡眠", ts(r["start_at"]), f"{ts(r['start_at'])} – {end}", r["note"], r["record_by"]])
     for r in db.execute("SELECT * FROM diaper_logs ORDER BY time, id"):
-        label = {"poop": "大便", "piss": "小便", "both": "大便+小便"}.get(r["kind"], r["kind"])
-        extra = " ".join(x for x in (r["amount"], r["consistency"], r["color"]) if x)
-        writer.writerow(["排泄", ts(r["time"]), f"{label} {extra}".strip(), r["note"], r["record_by"]])
+        from .records import DIAPER_CONTENTS, DIAPER_CONSISTENCIES, DIAPER_EVENTS, DIAPER_STATUS, STOOL_COLORS, URINE_COLORS, _csv_pick
+
+        status = r["status"]
+        parts = [DIAPER_STATUS.get(status, status)]
+        if r["used_diaper"]:
+            parts.append("使用了")
+        else:
+            parts.append("未使用")
+        color_label = (URINE_COLORS if status == "wet" else STOOL_COLORS).get(r["color"] or "", "")
+        if color_label:
+            parts.append(color_label)
+        if status != "wet":
+            cons = DIAPER_CONSISTENCIES.get(r["consistency"] or "", "")
+            if cons:
+                parts.append(cons)
+            parts.extend(DIAPER_CONTENTS[k] for k in _csv_pick(r["contents"], DIAPER_CONTENTS))
+        parts.extend(DIAPER_EVENTS[k] for k in _csv_pick(r["events"], DIAPER_EVENTS))
+        writer.writerow(["尿布", ts(r["time"]), " · ".join(parts), r["note"], r["record_by"]])
     for r in db.execute("SELECT * FROM growth_logs ORDER BY date, id"):
         parts = []
         if r["weight_kg"] is not None:
@@ -652,6 +690,9 @@ def export_records_csv():
         if r["head_cm"] is not None:
             parts.append(f"头围 {r['head_cm']}cm")
         writer.writerow(["生长", r["date"], " ".join(parts), r["note"], r["record_by"]])
+    for r in db.execute("SELECT * FROM temp_logs ORDER BY time, id"):
+        parts = f"{r['temp_c']}℃" + (f" · {r['method']}" if r["method"] else "")
+        writer.writerow(["体温", ts(r["time"]), parts, r["note"], r["record_by"]])
     for r in db.execute("SELECT * FROM vaccine_records ORDER BY date, id"):
         writer.writerow(["疫苗", r["date"], f"{r['name']} 第 {r['dose_no']} 剂 {r['site']}".strip(), r["note"], r["record_by"]])
     for r in db.execute("SELECT * FROM med_logs ORDER BY time, id"):
