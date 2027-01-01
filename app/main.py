@@ -12,12 +12,14 @@ from __future__ import annotations
 import csv
 import io
 import json
-from datetime import datetime
+from datetime import date, datetime
+from pathlib import Path
 
 from flask import (
     Blueprint,
     Response,
     abort,
+    current_app,
     flash,
     jsonify,
     redirect,
@@ -30,9 +32,12 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import backup
 from .db import get_db, utc_now
+from .records import _age_texts, _set_birth, _set_baby_name
 from .helpers import (
     SHANGHAI,
+    HOME_ACTION_KEYS,
     flash_field,
+    get_home_actions,
     get_setting,
     item_amount_cents,
     parse_price_cents,
@@ -244,6 +249,41 @@ def _next_sort(table: str, where: str = "", params: tuple = ()) -> int:
 # ------------------------------------------------------------
 # 页面（记录 / 健康 由 records 蓝图提供）
 # ------------------------------------------------------------
+@bp.route("/me")
+def me():
+    """我的页：宝宝小卡 + 清单 / 设置入口。"""
+    db = get_db()
+    baby = db.execute("SELECT birth_date, name FROM baby_profile WHERE id = 1").fetchone()
+    birth = baby["birth_date"] if baby and baby["birth_date"] else None
+    baby_name = (baby["name"] or "").strip() if baby and baby["name"] else ""
+    return render_template(
+        "me.html", active_tab="me", birth_date=birth or "", age=_age_texts(birth), baby_name=baby_name
+    )
+
+
+@bp.route("/settings/baby-profile", methods=["POST"])
+def set_baby_profile():
+    """保存宝宝信息（名字 + 出生日期，「我的」页宝宝卡 / 疫苗页入口共用）。"""
+    name = (request.form.get("name") or "").strip()
+    if len(name) > 20:
+        flash("宝宝名字太长了（最多 20 字）", "err")
+        return redirect(safe_next("/"))
+    raw = (request.form.get("birth_date") or "").strip()
+    if raw:
+        try:
+            birth = date.fromisoformat(raw).isoformat()
+        except ValueError:
+            flash("出生日期格式不对", "err")
+            return redirect(safe_next("/"))
+    else:
+        birth = None
+    _set_baby_name(name or None)
+    _set_birth(birth)
+    get_db().commit()
+    flash("已保存宝宝信息" + (f"：{name}" if name else ""))
+    return redirect(safe_next("/"))
+
+
 @bp.route("/lists")
 def lists():
     """清单页：全部清单、进度、当前清单（可分组）的条目与金额。"""
@@ -262,7 +302,7 @@ def lists():
     stats = _item_stats(items)
     return render_template(
         "lists.html",
-        active_tab="lists",
+        active_tab="me",
         lists=summaries,
         active=active,
         items=items,
@@ -532,6 +572,26 @@ def delete_caregiver(cid: int):
 
 
 # ------------------------------------------------------------
+# 设置：首页模块显示与顺序
+# ------------------------------------------------------------
+@bp.route("/settings/home-actions", methods=["POST"])
+def set_home_actions():
+    """保存首页大按钮区五个模块的顺序与显隐（全家人共用一份配置）。"""
+    order = [k.strip() for k in (request.form.get("order") or "").split(",") if k.strip()]
+    hidden = [k.strip() for k in (request.form.get("hidden") or "").split(",") if k.strip()]
+    # 顺序必须是五个合法 key 的一个不重排列；hidden 只保留合法 key（防脏数据）
+    if sorted(order) != sorted(HOME_ACTION_KEYS):
+        flash("首页模块配置不完整，已保留原设置。", "error")
+        return redirect(safe_next())
+    hidden = [k for k in hidden if k in HOME_ACTION_KEYS]
+    set_setting("home_actions", json.dumps({"order": order, "hidden": hidden}, ensure_ascii=False))
+    db = get_db()
+    db.commit()
+    flash("首页模块已更新。", "ok")
+    return redirect(safe_next())
+
+
+# ------------------------------------------------------------
 # 设置：修改家庭口令
 # ------------------------------------------------------------
 @bp.route("/settings/passcode", methods=["POST"])
@@ -779,8 +839,11 @@ def manifest():
 
 @bp.route("/sw.js")
 def service_worker():
-    """从根路径提供 Service Worker（作用域覆盖整个站点）。"""
-    resp = send_from_directory("static", "sw.js", mimetype="application/javascript")
+    """从根路径提供 Service Worker（作用域覆盖整个站点），版本号占位符替换为当前 ASSET_VERSION。"""
+    version = current_app.config["ASSET_VERSION"]
+    sw_path = Path(__file__).resolve().parent / "static" / "sw.js"
+    body = sw_path.read_text(encoding="utf-8").replace("__ASSET_VERSION__", version)
+    resp = Response(body, mimetype="application/javascript")
     resp.headers["Cache-Control"] = "no-cache"
     resp.headers["Service-Worker-Allowed"] = "/"
     return resp

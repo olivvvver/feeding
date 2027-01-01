@@ -15,6 +15,7 @@
   --growth:#4F7335;--on-growth:#F8FCF4; --growth-soft:#EAF1DC;
   --vax:#2C667B;   --on-vax:#F4FBFD;    --vax-soft:#E2F0F4;
   --med:#8B3558;   --on-med:#FFF7FA;    --med-soft:#F8E4EC;
+  --nursing:#8B3558;--on-nursing:#FFF7FA;--nursing-soft:#F8E4EC;
   --temp:#A14B2F;  --on-temp:#FFF9F4;   --temp-soft:#F8E4DC;
   --danger:#B23227; --on-danger:#FFF9F8; --danger-soft:#F9E3DE;
   --stage:#EFE5D5; --stage-ink:#33261C; --stage-ink-2:#7B6958; --stage-line:#D8C6AC;
@@ -35,6 +36,7 @@
   --growth:#A9CFA0;--on-growth:#112410; --growth-soft:#253523;
   --vax:#9AD3DE;   --on-vax:#0B2228;    --vax-soft:#1E333B;
   --med:#F3B8D0;   --on-med:#2C0E1D;    --med-soft:#35212C;
+  --nursing:#F3B8D0;--on-nursing:#2C0E1D;--nursing-soft:#35212C;
   --temp:#F1B79B;  --on-temp:#2E150B;   --temp-soft:#3D251C;
   --danger:#F08A7E; --on-danger:#23110E; --danger-soft:#3C1E19;
   --stage:#120D0A; --stage-ink:#F4E8DA; --stage-ink-2:#A8937F; --stage-line:#3B2F26;
@@ -320,8 +322,7 @@ body.login-body{display:block;overflow-y:auto;background:var(--bg);background-im
 
 /* ---------- 头部周龄行 / 日期胶囊 ---------- */
 .age-line{display:inline-flex;align-items:center;gap:4px;margin:0 0 1px;font-size:12.5px;font-weight:600;color:var(--ink-2);letter-spacing:.01em;min-height:20px;text-align:left}
-.age-line::after{content:"›";color:var(--ink-3);font-weight:700;margin-left:1px}
-.age-line.unset{color:var(--primary)}
+.age-line.unset{color:var(--ink-3)}
 .date-btn{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:999px;background:var(--surface-2);color:var(--ink-2);font-size:12px;font-weight:700;letter-spacing:.03em;margin:4px 0 0 -2px}
 .date-btn .caret{font-size:9px;color:var(--ink-3);margin-left:-1px}
 
@@ -355,13 +356,15 @@ body.login-body{display:block;overflow-y:auto;background:var(--bg);background-im
 .act-sq .ic{width:22px;height:22px;stroke-width:1.9}
 .act-feed .act-sq{background:var(--feed-soft);color:var(--feed)}
 .act-sleep .act-sq{background:var(--sleep-soft);color:var(--sleep)}
+.act-diaper .act-sq{background:var(--diaper-soft);color:var(--diaper)}
+.act-activity .act-sq{background:var(--growth-soft);color:var(--growth)}
+.act-nursing .act-sq{background:var(--nursing-soft);color:var(--nursing)}
 .act-l{font-size:20px;font-weight:800;display:block;color:var(--ink);letter-spacing:.01em;line-height:1.25;font-variant-numeric:tabular-nums}
 .act-s{font-size:12px;color:var(--ink-3);font-weight:600;display:block;margin-top:3px}
 .act-feed,.act-sleep{background:var(--surface);color:var(--ink);box-shadow:var(--shadow-1)}
 .act-sleep.is-sleeping{border-color:var(--sleep);box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--sleep) 45%, transparent), var(--shadow-1)}
-.diaper-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
-.act-sm{height:56px;border-radius:16px;background:var(--diaper-soft);color:var(--diaper);font-size:16.5px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;transition:transform .15s var(--ease)}
-.act-sm:active{transform:scale(.97)}
+.act-activity.is-running{border-color:var(--growth);box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--growth) 45%, transparent), var(--shadow-1)}
+.act-nursing.is-nursing{border-color:var(--nursing);box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--nursing) 45%, transparent), var(--shadow-1)}
 
 /* ---------- 区块标题 ---------- */
 .sec-head{display:flex;align-items:center;justify-content:space-between;margin:24px 0 4px}
@@ -381,6 +384,8 @@ body.login-body{display:block;overflow-y:auto;background:var(--bg);background-im
 .tl-ic.sleep{background:var(--sleep-soft);color:var(--sleep)}
 .tl-ic.diaper{background:var(--diaper-soft);color:var(--diaper)}
 .tl-ic.growth{background:var(--growth-soft);color:var(--growth)}
+.tl-ic.activity{background:var(--growth-soft);color:var(--growth)}
+.tl-ic.nursing{background:var(--nursing-soft);color:var(--nursing)}
 .tl-ic.med{background:var(--med-soft);color:var(--med)}
 .tl-ic.vax{background:var(--vax-soft);color:var(--vax)}
 .tl-ic.temp{background:var(--temp-soft);color:var(--temp)}
@@ -493,6 +498,28 @@ body.login-body{display:block;overflow-y:auto;background:var(--bg);background-im
 .btn-feed{background:var(--feed);color:var(--on-feed)}
 .btn-sleep{background:var(--sleep);color:var(--on-sleep)}
 .btn-diaper{background:var(--diaper);color:var(--on-diaper)}
+.btn-activity{background:var(--growth);color:var(--on-growth)}
+.btn-nursing{background:var(--nursing);color:var(--on-nursing)}
+#nursingSeg button.on{background:var(--nursing);color:var(--on-nursing)}
+/* 亲喂选侧大按钮（左胸 / 右胸） */
+.side-pick{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
+.side-big{height:92px;border-radius:18px;background:var(--nursing-soft);color:var(--nursing);font-size:20px;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:transform .15s var(--ease)}
+.side-big small{font-size:12px;font-weight:600;opacity:.85}
+.side-big:active{transform:scale(.97)}
+.btn-activity:disabled{opacity:.5;cursor:not-allowed}
+.act-pills .pill.on{background:var(--growth-soft);border-color:color-mix(in srgb, var(--growth) 40%, transparent);color:var(--growth)}
+.act-dur-input{width:86px;border:0;background:transparent;color:var(--ink);font-size:42px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1;text-align:right;letter-spacing:-.01em}
+.act-dur-input::-webkit-outer-spin-button,.act-dur-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.act-dur-input[type=number]{-moz-appearance:textfield;appearance:textfield}
+.act-custom-toggle{height:34px;margin-top:10px;padding:0 12px;border-style:dashed;background:transparent;color:var(--ink-2);font-size:12.5px}
+.act-custom-panel{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2)}
+.act-custom-input-row{display:flex;align-items:center;gap:8px}
+.act-custom-input-row input{flex:1;min-width:0;height:38px;padding:0 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);color:var(--ink);font-size:13.5px}
+.btn-act-mini{width:auto;min-height:38px;height:38px;padding:0 14px;font-size:13px;border-radius:10px}
+.act-custom-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.act-custom-list:empty{display:none}
+.act-custom-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 8px 5px 10px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:12px;color:var(--ink-2)}
+.act-custom-chip button{color:var(--danger);font-size:13px;font-weight:800;padding:0 2px;line-height:1}
 .btn-growth{background:var(--growth);color:var(--on-growth)}
 .btn-temp{background:var(--temp);color:var(--on-temp)}
 
@@ -614,11 +641,37 @@ form.is-submitting button[type="submit"]{cursor:wait}
 /* 状态卡今日小计改三格（奶量 / 尿布 / 睡眠） */
 .st-today.three{grid-template-columns:repeat(3,1fr);padding:10px 4px;margin-top:10px;gap:4px}
 .st-ts{font-size:10px;color:var(--ink-3);line-height:1.2;white-space:nowrap}
+/* 状态卡今日小计五格（奶量 / 尿布 / 睡眠 / 亲喂 / 活动），「今日」提取为左上角标 */
+.st-today.five{position:relative;grid-template-columns:repeat(5,1fr);padding:16px 2px 10px;margin-top:10px;gap:2px}
+.st-cap{position:absolute;top:4px;left:9px;font-size:9.5px;font-weight:700;color:var(--ink-3);letter-spacing:.08em}
+.st-today.five .st-tv{font-size:14px}
+.st-today.five .st-tv small{font-size:10px}
+.st-today.five .st-tv.dur{font-size:12.5px;letter-spacing:-.02em}
+.st-today.five .st-ts{font-size:9.5px}
+/* 设置 → 首页模块：顺序 + 显隐编辑行 */
+.ha-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 2px;border-bottom:1px solid var(--line)}
+.ha-row:last-child{border-bottom:0}
+.ha-row.off .ha-name{color:var(--ink-3);text-decoration:line-through}
+.ha-name{font-size:14.5px;font-weight:700;color:var(--ink)}
+.ha-ops{display:flex;align-items:center;gap:8px}
+.ha-btn{width:32px;height:32px;border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);font-size:15px;line-height:1}
+.ha-btn:disabled{opacity:.35}
+.ha-toggle{min-width:64px;height:32px;padding:0 12px;border-radius:16px;border:1px solid var(--line);background:var(--surface);font-size:12px;font-weight:700;color:var(--primary)}
+.ha-row.off .ha-toggle{color:var(--ink-3)}
+/* ---------- 我的页 ---------- */
+.me-baby{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--surface);border-radius:16px;padding:16px 16px;margin-top:4px;box-shadow:var(--shadow-1)}
+.me-rows{background:var(--surface);border-radius:16px;padding:2px 16px;margin-top:12px;box-shadow:var(--shadow-1)}
+.me-row{display:flex;align-items:center;gap:14px;width:100%;min-height:60px;text-align:left;border-bottom:1px solid var(--line)}
+.me-rows .me-row:last-child{border-bottom:0}
+.me-ic{flex:none;width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:var(--surface-2);color:var(--primary)}
+.me-ic .ic{width:20px;height:20px}
+.me-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.me-t{font-size:15.5px;font-weight:700;color:var(--ink)}
+.me-d{font-size:12px;color:var(--ink-3);line-height:1.5}
+.me-baby .s-go,.me-row .s-go{color:var(--ink-3);flex:none;display:flex;align-items:center;gap:6px;font-size:13px}
+.me-baby .s-go .ic,.me-row .s-go .ic{width:16px;height:16px}
 
 /* 首页快记：湿 / 脏 / 混合 / 详细 */
-.diaper-row.four{grid-template-columns:repeat(4,1fr);gap:8px}
-.diaper-row.four .act-sm{height:52px;font-size:16px}
-.act-sm-more{background:var(--surface);border:1px dashed var(--line-strong);color:var(--ink-2);font-size:14.5px}
 
 /* 尿布弹层 */
 .opt-title small{font-size:11px;font-weight:500;color:var(--ink-3);margin-left:3px}
@@ -740,3 +793,21 @@ form.is-submitting button[type="submit"]{cursor:wait}
 /* 奶粉段位单选胶囊（行内，可不选） */
 .field-row .stage-pick{flex:1;justify-content:flex-end;margin:0;gap:6px}
 .stage-pick .pill{height:34px;padding:0 13px;font-size:13.5px}
+
+/* ============================================================
+   2027-01-01：时间线面板（日期切换下移 + 类型筛选胶囊）
+   ============================================================ */
+.tl-panel{background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow-1);padding:14px 14px 2px;margin-top:22px}
+.tl-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tl-heading{display:flex;align-items:baseline;gap:6px;font-size:17px;font-weight:800;color:var(--ink);letter-spacing:.01em;white-space:nowrap}
+.tl-heading .count{font-size:12px;font-weight:600;color:var(--ink-3)}
+.tl-datenav{display:inline-flex;align-items:center;gap:2px;background:var(--surface-2);border-radius:999px;padding:3px;flex:none}
+.tl-arrow{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:var(--ink-2);font-size:17px;font-weight:700;line-height:1;text-decoration:none;border:0;background:transparent}
+.tl-arrow[disabled]{opacity:.28}
+.tl-date-btn{height:30px;padding:0 8px;border:0;border-radius:999px;background:transparent;font-size:13px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tl-filter-row{display:flex;align-items:center;gap:8px;margin:12px 0 6px}
+.tl-filters{flex:1;min-width:0;display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.tl-filters::-webkit-scrollbar{display:none}
+.tl-chip{flex:none;height:36px;padding:0 15px;border-radius:999px;border:0;background:var(--surface-2);color:var(--ink-2);font-size:13.5px;font-weight:700;transition:background .15s,color .15s}
+.tl-chip.on{background:var(--ink);color:var(--surface)}
+.tl-panel .tl-card{border:0;box-shadow:none;background:transparent;padding:0;border-radius:0}

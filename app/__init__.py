@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import secrets
@@ -51,6 +52,17 @@ def _load_secret_key(data_dir: Path) -> str:
     return key
 
 
+def _compute_asset_version() -> str:
+    """按 app.css / app.js 内容哈希生成静态资源版本号：文件一变版本号即变，旧缓存自动失效。"""
+    static_dir = Path(__file__).resolve().parent / "static"
+    digest = hashlib.sha256()
+    for name in ("app.css", "app.js"):
+        path = static_dir / name
+        if path.exists():
+            digest.update(path.read_bytes())
+    return digest.hexdigest()[:12]
+
+
 def create_app(test_config: dict | None = None) -> Flask:
     """构建 Flask 应用：配置、建库、注册蓝图、登录保护与后台备份。"""
     app = Flask(__name__, instance_relative_config=False)
@@ -72,11 +84,12 @@ def create_app(test_config: dict | None = None) -> Flask:
         PERMANENT_SESSION_LIFETIME=timedelta(days=365),
         MAX_CONTENT_LENGTH=8 * 1024 * 1024,
         TEMPLATES_AUTO_RELOAD=False,
-        # 静态资源版本号：模板与 Service Worker 同步使用，发布前端时递增即可失效旧缓存。
-        ASSET_VERSION="20270101-8",
     )
     if test_config:
         app.config.update(test_config)
+    # 静态资源版本号：按 CSS/JS 内容哈希自动生成，模板与 Service Worker 共用同一版本号
+    if not (test_config and "ASSET_VERSION" in test_config):
+        app.config["ASSET_VERSION"] = _compute_asset_version()
     app.json.ensure_ascii = False
 
     init_db(app.config["DB_PATH"], app.config["SCHEMA_PATH"])
@@ -153,7 +166,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         db = connect(app.config["DB_PATH"])
         try:
             caregivers = db.execute("SELECT id, name FROM caregivers ORDER BY sort, id").fetchall()
-            baby = db.execute("SELECT birth_date FROM baby_profile WHERE id = 1").fetchone()
+            baby = db.execute("SELECT birth_date, name FROM baby_profile WHERE id = 1").fetchone()
         finally:
             db.close()
         latest = backup.latest_backup(app)
@@ -162,13 +175,16 @@ def create_app(test_config: dict | None = None) -> Flask:
             mtime = datetime.fromtimestamp(latest.stat().st_mtime, timezone.utc)
             last_text = to_shanghai(mtime).strftime("%m月%d日 %H:%M")
         birth = baby["birth_date"] if baby and baby["birth_date"] else ""
+        baby_name = (baby["name"] or "").strip() if baby and baby["name"] else ""
         undo = session.get("undo") or {}
         return {
             "caregivers": caregivers,
             "last_backup_text": last_text,
             "birth_date": birth,
+            "baby_name": baby_name,
             "has_undo": bool(undo.get("op")),
             "asset_version": asset_version,
+            "home_actions": helpers.get_home_actions(),
         }
 
     # 先注册登录拦截，再做 CSRF 校验（helpers.init_app 里挂 before_request）

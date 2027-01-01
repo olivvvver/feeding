@@ -155,9 +155,9 @@ def test_diaper_status_fields_and_summary(client, app):
     # 今日小计：尿布片数只计使用了；湿 / 脏 按状态计全部记录
     client.post("/records/diaper", data={"csrf_token": token, "status": "wet", "time": now, "used": "0", "record_by": "妈妈"})
     html = client.get("/").get_data(as_text=True)
-    assert "今日尿布" in html
+    assert "尿布" in html  # 状态卡五格标签（「今日」已提取为角标）
     assert ">1 <small>片</small>" in html  # 只有那条「使用了」的计片
-    assert "湿 2 · 脏 1" in html  # 混合同时算湿和脏 + 未使用的湿记录
+    assert "小便 2 · 大便 1" in html  # 混合同时算小便和大便 + 未使用的小便记录
 
     # 非法状态被拒绝
     r = client.post("/records/diaper", data={"csrf_token": token, "status": "both", "time": now}, follow_redirects=True)

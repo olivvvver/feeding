@@ -66,10 +66,16 @@ def db_of(app):
 def test_record_page_loads_with_empty_state_and_four_tabs(client):
     setup_and_login(client)
     html = client.get("/").get_data(as_text=True)
-    assert "今天" in html and "设置宝宝出生日期" in html
-    assert "今日时间线" in html and "今天还没有记录" in html
-    assert "喂奶" in html and "开始睡眠" in html and "混合" in html
-    assert 'aria-label="快速记录尿布"' in html and 'id="quickDiaperTime"' in html
+    assert "小宝宝，你好" in html and "设置宝宝出生日期" in html
+    assert "时间线" in html and "0 项" in html and "今天还没有记录" in html
+    # 时间线面板：日期切换在面板头部 + 类型筛选胶囊（默认全部）
+    assert 'id="tlPanel"' in html and 'id="dateBtn"' in html and 'aria-label="前一天"' in html
+    for label, key in (("全部", "all"), ("喂养", "feed"), ("睡眠", "sleep"), ("尿布", "diaper"), ("用药", "med"), ("体温", "temp")):
+        assert f'data-filter="{key}"' in html and f'>{label}<' in html
+    assert 'id="btnBackfill"' in html
+    assert "喂奶" in html and "sleepLabel" in html and "混合" in html
+    # 尿布弹层改版（2027-01-01）：大按钮 + 独立弹层（状态 / 颜色 / 是否使用 / 纸尿裤 / 事件）
+    assert 'id="btnDiaper"' in html and 'id="diaperDialog"' in html and 'id="dpStatusSeg"' in html
     # 底部四个 tab：记录 / 清单 / 健康 / 统计
     for label in ("记录", "清单", "健康", "统计"):
         assert f">{label}" in html
@@ -128,7 +134,7 @@ def test_feed_create_shows_on_timeline_and_undo(client, app):
     html = r.get_data(as_text=True)
     assert "已记录 · 奶粉 120 ml" in html
     assert "奶粉 120 ml" in html and "夜奶" in html
-    assert "今日奶量" in html and "120" in html
+    assert "奶量" in html and "120" in html
     db = db_of(app)
     row = db.execute("SELECT * FROM feed_logs").fetchone()
     assert row["type"] == "formula" and row["amount_ml"] == 120 and row["record_by"] == "爸爸"
@@ -356,14 +362,17 @@ def test_history_view_shows_day_summary_and_hides_inputs(client, app):
     html = client.get(f"/?date={yesterday.isoformat()}").get_data(as_text=True)
     assert "母乳 70 ml · 奶粉 80 ml" in html and "150" in html
     assert "当日睡眠" in html and "2 小时" in html
-    assert "尿布 1 片 · 湿 0 · 脏 1" in html
-    assert "前一天" in html and "回到今天" in html
+    assert "尿布 1 片 · 小便 0 · 大便 1" in html
+    # 日期切换下移到时间线面板：前一天 / 后一天箭头 + 当前日期胶囊
+    assert 'id="tlPanel"' in html and 'aria-label="前一天"' in html and 'aria-label="后一天"' in html
+    assert 'id="dateBtn"' in html and 'id="histBar"' not in html
+    assert 'class="date-btn"' not in html
     # 历史视图隐藏大按钮与补录
     assert 'id="btnFeed"' not in html and 'id="btnBackfill"' not in html
     # 未来日期被夹回今天
     future = (datetime.now(SH) + timedelta(days=3)).date().isoformat()
     html = client.get(f"/?date={future}").get_data(as_text=True)
-    assert "今日时间线" in html
+    assert 'id="tlPanel"' in html and 'id="tlCount"' in html
 
 
 # ------------------------------------------------------------
@@ -479,7 +488,7 @@ def test_birth_date_vax_plan_status_and_records(client, app):
     r = client.post("/settings/birth-date", data={"csrf_token": token, "birth_date": birth, "next": "/"}, follow_redirects=True)
     html = r.get_data(as_text=True)
     assert "已设置宝宝出生日期" in html
-    assert "宝宝今天 0 周 0 天" in html
+    assert "0 周 0 天" in html
 
     html = client.get("/health?view=vax").get_data(as_text=True)
     assert "已接种 0 / 22 剂" in html and "乙肝疫苗" in html and "今日" not in html
@@ -634,7 +643,9 @@ def test_health_records_show_on_timeline(client, app):
     assert "体温 38.1℃ · 耳温" in html and "发热" in html
     assert "生长测量 · 体重 4.5kg" in html
     assert "疫苗 · 13 价肺炎疫苗 第 1 剂" in html
-    assert "3 条" in html
+    assert "3 项" in html
+    # 时间线筛选用 data-tl-kind 标记类型：喂养 / 睡眠 / 尿布 / 用药 / 体温 / 生长 / 疫苗
+    assert 'data-tl-kind="temp"' in html and 'data-tl-kind="growth"' in html and 'data-tl-kind="vax"' in html
     # 健康记录在时间线里改为点开编辑弹层，不再跳转健康页
     assert 'data-kind="temp"' in html and 'data-temp="38.1"' in html
     assert 'data-kind="growth"' in html and 'data-weight="4.5"' in html
@@ -675,3 +686,98 @@ def test_exports_include_m2_records(client, app):
     assert text.startswith("\ufeff")
     assert data["diaper_skus"] and data["diaper_events"]
     assert "喂奶" in text and "奶粉 100 ml" in text and "尿布" in text and "体温" in text and "36.8℃" in text
+
+
+def test_home_actions_visibility_and_order(client):
+    """首页模块设置：显隐与顺序保存后动作区按配置渲染。"""
+    setup_and_login(client)
+    token = token_of(client)
+    html = client.get("/").get_data(as_text=True)
+    assert 'id="setHomeActions"' in html and 'id="homeActionsDialog"' in html
+    # 默认：五个模块全在
+    for btn in ("btnFeed", "btnNursing", "btnSleep", "btnDiaper", "btnActivity"):
+        assert f'id="{btn}"' in html
+
+    # 调整顺序（母乳在最前）并隐藏「活动」
+    resp = client.post(
+        "/settings/home-actions",
+        data={"csrf_token": token, "order": "nursing,feed,sleep,diaper,activity", "hidden": "activity", "next": "/"},
+        follow_redirects=True,
+    )
+    html = resp.get_data(as_text=True)
+    assert "首页模块已更新" in html
+    assert 'id="btnActivity"' not in html  # 隐藏的活动按钮不渲染
+    assert 'id="btnNursing"' in html and 'id="btnFeed"' in html
+    assert html.index("btnNursing") < html.index("btnFeed")  # 顺序生效
+
+    # 非法顺序（缺 key）被拒绝，配置保持不变
+    resp = client.post(
+        "/settings/home-actions",
+        data={"csrf_token": token, "order": "feed,sleep", "hidden": "", "next": "/"},
+        follow_redirects=True,
+    )
+    html = resp.get_data(as_text=True)
+    assert "首页模块配置不完整" in html
+    assert 'id="btnActivity"' not in html  # 原配置未被子请求覆盖
+    # 设置弹层编辑器回显当前配置
+    assert 'data-hidden="[&quot;activity&quot;]"' in html or '"activity"' in html
+    # 今日小计格跟随同一份显隐与顺序配置（活动隐藏后剩四格）
+    assert "grid-template-columns:repeat(4,1fr)" in html
+    assert html.index("亲喂") < html.index("奶量")
+
+
+def test_me_page_and_tabbar(client):
+    """我的页：宝宝卡 + 清单 / 设置入口；底部 tab 为 记录/统计/健康/我的。"""
+    setup_and_login(client)
+    html = client.get("/me").get_data(as_text=True)
+    assert 'id="meBaby"' in html and 'id="meSettings"' in html and "清单" in html
+    # 设置入口通过我的页打开（顶部不再有齿轮按钮）
+    assert 'id="settingsBtn"' not in html
+    # 清单页高亮「我的」tab
+    lists_html = client.get("/lists").get_data(as_text=True)
+    assert "清单" in lists_html and "我的" in lists_html
+
+
+def test_baby_name_greeting(client):
+    """宝宝名字：在「我的」页宝宝信息弹层设置后首页问候语变「XX宝宝，你好」，历史日期也显示问候语。"""
+    setup_and_login(client)
+    token = token_of(client)
+    html = client.get("/").get_data(as_text=True)
+    # 名字编辑入口在宝宝信息弹层（生日 + 名字一起），设置弹层里不再有名字行
+    assert "小宝宝，你好" in html and 'id="birthdayDialog"' in html and 'id="babyNameInput"' in html
+    assert 'id="setBabyName"' not in html
+
+    resp = client.post(
+        "/settings/baby-profile",
+        data={"csrf_token": token, "name": "小汤圆", "birth_date": "", "next": "/"},
+        follow_redirects=True,
+    )
+    html = resp.get_data(as_text=True)
+    assert "小汤圆宝宝，你好" in html
+
+    # 历史日期视图：问候语常驻，日期只影响时间线内容
+    yesterday = (datetime.now(SH) - timedelta(days=1)).strftime("%Y-%m-%d")
+    html = client.get(f"/?date={yesterday}").get_data(as_text=True)
+    assert "小汤圆宝宝，你好" in html and "时间线" in html
+
+    # 清空名字 → 回到「小宝宝，你好」
+    resp = client.post(
+        "/settings/baby-profile",
+        data={"csrf_token": token, "name": "", "birth_date": "", "next": "/"},
+        follow_redirects=True,
+    )
+    assert "小宝宝，你好" in resp.get_data(as_text=True)
+
+
+def test_baby_profile_save_from_me_page(client):
+    """从「我的」页保存宝宝信息后应回到 /me（曾因缺 date import 500 不跳转）。"""
+    setup_and_login(client)
+    token = token_of(client, "/me")
+    resp = client.post(
+        "/settings/baby-profile",
+        data={"csrf_token": token, "name": "小汤圆", "birth_date": "2027-02-24", "next": "/me"},
+        follow_redirects=True,
+    )
+    html = resp.get_data(as_text=True)
+    assert resp.status_code == 200 and 'id="page-me"' in html
+    assert "小汤圆宝宝，你好" in html or "小汤圆" in html

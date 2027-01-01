@@ -1,30 +1,13 @@
 {% extends "base.html" %}
 {% block title %}记录 · 喂养本{% endblock %}
 {% block top_left %}
-<button type="button" class="age-line {{ 'unset' if not age.set else '' }}" id="ageLine" aria-label="宝宝出生日期，点按设置">
-  {{ age.age_line }}
-</button>
+<span class="age-line {{ 'unset' if not age.set else '' }}" id="ageLine">{{ age.age_line }}</span>
 <h1 id="topTitle">{{ title }}</h1>
-<button type="button" class="date-btn" id="dateBtn" aria-label="选择日期查看历史记录">
-  <span id="dateBtnText">{{ date_pill }}</span><span class="caret">▾</span>
-</button>
 {% endblock %}
 
 {% block content %}
-<section class="page on" id="page-record" aria-label="记录">
+<section class="page on {{ 'has-fab' if is_today }}" id="page-record" aria-label="记录">
   <input type="hidden" id="viewDate" value="{{ view_date }}">
-
-  {% if not is_today %}
-  <div class="hist-bar" id="histBar">
-    <a class="hist-nav prev" href="{{ url_for('records.record', date=prev_date) }}">前一天</a>
-    <a class="hist-today" href="{{ url_for('records.record') }}">回到今天</a>
-    {% if next_date %}
-    <a class="hist-nav next" href="{{ url_for('records.record', date=next_date) }}">后一天</a>
-    {% else %}
-    <button class="hist-nav next" type="button" disabled>后一天</button>
-    {% endif %}
-  </div>
-  {% endif %}
 
   {# ---------------- 首页站内提醒条：仅今天且确有内容 #}
   {% if is_today and reminders %}
@@ -84,17 +67,15 @@
       <span class="st-wake-l">上次睡醒 <b>{{ status.last_wake_rel }}</b></span>
       <span class="st-wake-r">{{ status.last_wake_dur }}</span>
     </div>
-    <div class="st-today three">
+    <div class="st-today five" {% if stat_cells %}style="grid-template-columns:repeat({{ stat_cells|length }},1fr)"{% endif %}>
+      <span class="st-cap" aria-hidden="true">今日</span>
+      {% for c in stat_cells %}
       <div class="st-t">
-        <span class="st-tl">今日奶量</span>
-        <span class="st-tv">{{ status.total_ml }} <small>ml</small></span>
+        <span class="st-tl">{{ c.label }}</span>
+        <span class="st-tv {{ 'dur' if c.dur }}">{{ c.value }}{% if c.unit %} <small>{{ c.unit }}</small>{% endif %}</span>
+        <span class="st-ts">{{ c.sub }}</span>
       </div>
-      <div class="st-t">
-        <span class="st-tl">今日尿布</span>
-        <span class="st-tv">{{ status.diaper_used }} <small>片</small></span>
-        <span class="st-ts">湿 {{ status.diaper_wet }} · 脏 {{ status.diaper_dirty }}</span>
-      </div>
-      <div class="st-t"><span class="st-tl">今日睡眠</span><span class="st-tv dur">{{ status.sleep_today_text }}</span></div>
+      {% endfor %}
     </div>
     {% else %}
     <div class="st-row">
@@ -116,19 +97,41 @@
     <div class="st-today one">
       <div class="st-t">
         <span class="st-tl">当日尿布</span>
-        <span class="st-tv">尿布 {{ status.diaper_used }} 片 · 湿 {{ status.diaper_wet }} · 脏 {{ status.diaper_dirty }}</span>
+        <span class="st-tv">尿布 {{ status.diaper_used }} 片 · 小便 {{ status.diaper_wet }} · 大便 {{ status.diaper_dirty }}</span>
       </div>
     </div>
     {% endif %}
   </div>
 
-  {# ---------------- 大按钮区（仅今天视图可录入） ---------------- #}
+  {# ---------------- 大按钮区（仅今天视图可录入；顺序与显隐由设置→首页模块控制） ---------------- #}
   {% if is_today %}
   <div class="actions">
+    {% for m in action_cards %}
+    {% if m.key == 'feed' %}
     <button class="act act-feed" id="btnFeed" type="button">
       <span class="act-sq"><svg class="ic" aria-hidden="true"><use href="#i-bottle"/></svg></span>
-      <span class="act-txt"><span class="act-l">记喂奶</span><span class="act-s">{{ status.last_feed_short }}</span></span>
+      <span class="act-txt"><span class="act-l">喂奶</span><span class="act-s">{{ status.last_feed_short }}</span></span>
     </button>
+    {% elif m.key == 'nursing' %}
+    {# 母乳亲喂 / 正在亲喂（选侧实时正计时，计时存 settings） #}
+    {% if nursing_ongoing %}
+    <form method="post" action="{{ url_for('records.stop_nursing') }}" data-need-by style="margin:0">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="/">
+      <input type="hidden" name="record_by" value="">
+      <button class="act act-nursing is-nursing" id="btnNursingStop" type="submit"
+              data-since="{{ nursing_ongoing.start_iso }}" data-side="{{ nursing_ongoing.side }}" style="width:100%">
+        <span class="act-sq"><svg class="ic" aria-hidden="true"><use href="#i-nursing"/></svg></span>
+        <span class="act-txt"><span class="act-l">{{ nursing_ongoing.side_label }}侧喂养中</span><span class="act-s" id="nursingRunSub">{{ nursing_ongoing.start_hhmm }} 开始 · 点一下结束</span></span>
+      </button>
+    </form>
+    {% else %}
+    <button class="act act-nursing" id="btnNursing" type="button">
+      <span class="act-sq"><svg class="ic" aria-hidden="true"><use href="#i-nursing"/></svg></span>
+      <span class="act-txt"><span class="act-l">母乳</span><span class="act-s">今日亲喂 {{ nursing_count_today }} 次</span></span>
+    </button>
+    {% endif %}
+    {% elif m.key == 'sleep' %}
     <form method="post" action="{{ url_for('records.stop_sleep') if ongoing else url_for('records.start_sleep') }}" data-need-by style="margin:0">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="next" value="/">
@@ -136,33 +139,68 @@
       <button class="act act-sleep {{ 'is-sleeping' if ongoing else '' }}" id="btnSleep" type="submit"
               {% if ongoing %}data-since="{{ ongoing.start_iso }}"{% endif %} style="width:100%">
         <span class="act-sq"><svg class="ic" aria-hidden="true"><use href="#i-moon"/></svg></span>
-        <span class="act-txt"><span class="act-l" id="sleepLabel">{% if ongoing %}正在睡{% else %}开始睡眠{% endif %}</span><span class="act-s" id="sleepSub">{% if ongoing %}点一下结束并记录{% else %}点一下开始计时{% endif %}</span></span>
+        <span class="act-txt"><span class="act-l" id="sleepLabel">{% if ongoing %}正在睡{% else %}睡眠{% endif %}</span><span class="act-s" id="sleepSub">{% if ongoing %}点一下结束并记录{% else %}点一下开始计时{% endif %}</span></span>
       </button>
     </form>
+    {% elif m.key == 'diaper' %}
+    <button class="act act-diaper" id="btnDiaper" type="button">
+      <span class="act-sq"><svg class="ic" aria-hidden="true"><use href="#i-diaper"/></svg></span>
+      <span class="act-txt"><span class="act-l">尿布</span><span class="act-s">今日 {{ status.diaper_used }} 片</span></span>
+    </button>
+    {% elif m.key == 'activity' %}
+    {# 活动 / 正在活动（实时正计时） #}
+    {% if activity_ongoing %}
+    <form method="post" action="{{ url_for('records.stop_activity') }}" data-need-by style="margin:0">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="/">
+      <input type="hidden" name="record_by" value="">
+      <button class="act act-activity is-running" id="btnActivityStop" type="submit"
+              data-since="{{ activity_ongoing.start_iso }}" data-items="{{ activity_ongoing.items_text }}" style="width:100%">
+        <span class="act-sq"><svg class="ic" aria-hidden="true"><use href="#i-activity"/></svg></span>
+        <span class="act-txt"><span class="act-l" id="activityRunLabel">正在活动</span><span class="act-s" id="activityRunSub">{{ activity_ongoing.start_hhmm }} 开始{% if activity_ongoing.items_text %} · {{ activity_ongoing.items_text }}{% endif %}</span></span>
+      </button>
+    </form>
+    {% else %}
+    <button class="act act-activity" id="btnActivity" type="button">
+      <span class="act-sq"><svg class="ic" aria-hidden="true"><use href="#i-activity"/></svg></span>
+      <span class="act-txt"><span class="act-l">活动</span><span class="act-s">今日 {{ activity_minutes_today }} 分钟</span></span>
+    </button>
+    {% endif %}
+    {% endif %}
+    {% endfor %}
   </div>
-  <form method="post" action="{{ url_for('records.create_diaper') }}" class="diaper-row four" role="group" aria-label="快速记录尿布" data-need-by>
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <input type="hidden" name="next" value="/">
-    <input type="hidden" name="record_by" value="">
-    <input type="hidden" name="used" value="1">
-    <input type="hidden" name="time" id="quickDiaperTime" value="">
-    <button class="act-sm" name="status" value="wet" type="submit">湿</button>
-    <button class="act-sm" name="status" value="dirty" type="submit">脏</button>
-    <button class="act-sm" name="status" value="mixed" type="submit">混合</button>
-    <button class="act-sm act-sm-more" id="btnDiaperMore" type="button" aria-label="打开完整尿布表单">详细</button>
-  </form>
   {% endif %}
 
-  {# ---------------- 时间线 ---------------- #}
-  <div class="sec-head">
-    <h2><span id="tlTitle">{{ timeline_title }}</span>{% if timeline_count %}<span class="count">{{ timeline_count }} 条</span>{% endif %}</h2>
-    {% if is_today %}
-    <button class="ghost-chip" id="btnBackfill" type="button"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>补录</button>
-    {% endif %}
+  {# ---------------- 时间线（面板：标题 + 日期切换 + 类型筛选） ---------------- #}
+  <section class="tl-panel" id="tlPanel" aria-label="时间线">
+  <div class="tl-head">
+    <h2 class="tl-heading"><span>时间线</span><span class="count" id="tlCount">{{ timeline_count }} 项</span></h2>
+    <div class="tl-datenav" role="group" aria-label="切换日期">
+      <a class="tl-arrow" href="{{ url_for('records.record', date=prev_date) }}" aria-label="前一天" title="前一天">‹</a>
+      <button type="button" class="tl-date-btn" id="dateBtn" aria-label="选择日期查看历史记录">{{ date_nav_text }}</button>
+      {% if next_date %}
+      <a class="tl-arrow" href="{{ url_for('records.record', date=next_date) }}" aria-label="后一天" title="后一天">›</a>
+      {% else %}
+      <button type="button" class="tl-arrow" disabled aria-label="后一天（已是今天）">›</button>
+      {% endif %}
+    </div>
+  </div>
+  <div class="tl-filter-row">
+    <div class="tl-filters" id="tlFilters" role="tablist" aria-label="按类型筛选">
+      <button type="button" class="tl-chip on" data-filter="all" role="tab" aria-selected="true">全部</button>
+      <button type="button" class="tl-chip" data-filter="feed" role="tab" aria-selected="false">喂养</button>
+      <button type="button" class="tl-chip" data-filter="sleep" role="tab" aria-selected="false">睡眠</button>
+      <button type="button" class="tl-chip" data-filter="diaper" role="tab" aria-selected="false">尿布</button>
+      <button type="button" class="tl-chip" data-filter="activity" role="tab" aria-selected="false">活动</button>
+      <button type="button" class="tl-chip" data-filter="med" role="tab" aria-selected="false">用药</button>
+      <button type="button" class="tl-chip" data-filter="temp" role="tab" aria-selected="false">体温</button>
+      <button type="button" class="tl-chip" data-filter="growth" role="tab" aria-selected="false">生长</button>
+      <button type="button" class="tl-chip" data-filter="vax" role="tab" aria-selected="false">疫苗</button>
+    </div>
   </div>
   <ul class="tl tl-card" id="timeline">
     {% if ongoing %}
-    <li>
+    <li data-tl-kind="sleep">
       <div class="tl-row static tl-ongoing">
         <span class="tl-time">{{ ongoing.start_hhmm }}</span>
         <span class="tl-ic sleep"><svg class="ic" aria-hidden="true"><use href="#i-moon"/></svg></span>
@@ -173,17 +211,25 @@
     {% endif %}
     {% for r in timeline %}
     {% if r.kind == 'feed' %}
-    <li>
+    <li data-tl-kind="feed">
+      {% if r.feed_mode == 'nursing' %}
+      <button class="tl-row" type="button" data-kind="feed" data-feed-mode="nursing" data-id="{{ r.id }}" data-time="{{ r.time_local }}"
+              data-side="{{ r.nursing_side }}" data-duration="{{ r.nursing_minutes }}" data-note="{{ r.note }}" data-by="{{ r.by }}">
+        <span class="tl-time">{{ r.time_hhmm }}</span>
+        <span class="tl-ic nursing"><svg class="ic" aria-hidden="true"><use href="#i-nursing"/></svg></span>
+        <span><span class="tl-title">母乳亲喂 · {% if r.nursing_side == 'both' %}左右{% else %}{{ r.nursing_side_label }}{% endif %} {{ r.nursing_minutes }} 分钟{% if r.night %}<span class="tag-night" data-night-tag>夜奶</span>{% endif %}</span><span class="tl-sub">{{ r.time_hhmm }} 开始 · 记录人 · {{ r.by }}{% if r.note %} · {{ r.note }}{% endif %}</span></span>
+      {% else %}
       <button class="tl-row" type="button" data-kind="feed" data-id="{{ r.id }}" data-time="{{ r.time_local }}"
               data-type="{{ r.type }}" data-amount="{{ r.amount }}" data-milk="{{ r.milk_product_id }}" data-note="{{ r.note }}" data-by="{{ r.by }}">
         <span class="tl-time">{{ r.time_hhmm }}</span>
         <span class="tl-ic feed"><svg class="ic" aria-hidden="true"><use href="#i-bottle"/></svg></span>
         <span><span class="tl-title">{{ r.type_label }} {{ r.amount }} ml{% if r.night %}<span class="tag-night" data-night-tag>夜奶</span>{% endif %}{% if r.milk_name %}<span class="tag-milk">{{ r.milk_name }}</span>{% endif %}</span><span class="tl-sub">记录人 · {{ r.by }}{% if r.note %} · {{ r.note }}{% endif %}</span></span>
+      {% endif %}
         <span class="tl-chev"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
       </button>
     </li>
     {% elif r.kind == 'sleep' %}
-    <li>
+    <li data-tl-kind="sleep">
       <button class="tl-row {{ 'tl-ongoing' if r.ongoing else '' }}" type="button" data-kind="sleep" data-id="{{ r.id }}"
               data-start="{{ r.start_local }}" data-end="{{ r.end_local }}" data-ongoing="{{ '1' if r.ongoing else '0' }}"
               data-note="{{ r.note }}" data-by="{{ r.by }}">
@@ -194,7 +240,7 @@
       </button>
     </li>
     {% elif r.kind == 'diaper' %}
-    <li>
+    <li data-tl-kind="diaper">
       <button class="tl-row" type="button" data-kind="diaper" data-id="{{ r.id }}" data-time="{{ r.time_local }}"
               data-dstatus="{{ r.dstatus }}" data-dcolor="{{ r.dcolor }}" data-dconsistency="{{ r.dconsistency }}"
               data-dcontents="{{ r.dcontents }}" data-dused="{{ r.dused }}" data-dsku="{{ r.dsku }}" data-devents="{{ r.devents }}"
@@ -205,8 +251,19 @@
         <span class="tl-chev"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
       </button>
     </li>
+    {% elif r.kind == 'activity' %}
+    <li data-tl-kind="activity">
+      <button class="tl-row" type="button" data-kind="activity" data-id="{{ r.id }}"
+              data-start="{{ r.start_local }}" data-end="{{ r.end_local }}" data-duration="{{ r.duration_min }}"
+              data-items='{{ r.act_items | tojson }}' data-note="{{ r.note }}" data-by="{{ r.by }}">
+        <span class="tl-time">{{ r.time_hhmm }}</span>
+        <span class="tl-ic activity"><svg class="ic" aria-hidden="true"><use href="#i-activity"/></svg></span>
+        <span><span class="tl-title">{{ r.title_text }}</span><span class="tl-sub">{{ r.time_range_text }} · {{ r.duration_text }} · 记录人 · {{ r.by }}{% if r.note %} · {{ r.note }}{% endif %}</span></span>
+        <span class="tl-chev"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
+      </button>
+    </li>
     {% elif r.kind == 'med' %}
-    <li>
+    <li data-tl-kind="med">
       <button class="tl-row" type="button" data-kind="med" data-id="{{ r.id }}" data-time="{{ r.time_local }}"
               data-drug="{{ r.drug }}" data-dose="{{ r.dose }}" data-note="{{ r.note }}" data-by="{{ r.by }}">
         <span class="tl-time">{{ r.time_hhmm }}</span>
@@ -216,7 +273,7 @@
       </button>
     </li>
     {% elif r.kind == 'temp' %}
-    <li>
+    <li data-tl-kind="temp">
       <button class="tl-row" type="button" data-kind="temp" data-id="{{ r.id }}" data-time="{{ r.time_local }}"
               data-temp="{{ r.temp }}" data-method="{{ r.method }}" data-note="{{ r.note }}" data-by="{{ r.by }}">
         <span class="tl-time">{{ r.time_hhmm }}</span>
@@ -226,7 +283,7 @@
       </button>
     </li>
     {% elif r.kind == 'growth' %}
-    <li>
+    <li data-tl-kind="growth">
       <button class="tl-row" type="button" data-kind="growth" data-id="{{ r.id }}" data-date="{{ r.date }}"
               data-weight="{{ r.weight }}" data-height="{{ r.height }}" data-head="{{ r.head }}" data-note="{{ r.note }}" data-by="{{ r.by }}">
         <span class="tl-time">{{ r.time_hhmm }}</span>
@@ -236,7 +293,7 @@
       </button>
     </li>
     {% else %}
-    <li>
+    <li data-tl-kind="vax">
       <button class="tl-row" type="button" data-kind="vax" data-id="{{ r.id }}" data-item-id="{{ r.item_id }}"
               data-name="{{ r.name }}" data-dose="{{ r.dose_no }}" data-age="{{ r.age }}" data-date="{{ r.date }}"
               data-site="{{ r.site }}" data-note="{{ r.note }}" data-by="{{ r.by }}">
@@ -249,9 +306,15 @@
     {% endif %}
     {% endfor %}
     {% if not timeline %}
-    <li class="tl-empty">{{ '今天还没有记录，点上面的按钮开始。' if is_today else '这天还没有记录。' }}</li>
+    <li class="tl-empty" id="tlEmpty">{{ '今天还没有记录，点上面的按钮开始。' if is_today else '这天还没有记录。' }}</li>
     {% endif %}
+    <li class="tl-empty" id="tlFilterEmpty" hidden>该类型下没有记录。</li>
   </ul>
+  </section>
+  {# ---------------- 补录悬浮球（右下角，仅今天） ---------------- #}
+  {% if is_today %}
+  <button type="button" class="fab" id="btnBackfill" aria-label="补录" title="补录"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button>
+  {% endif %}
 </section>
 
 {# ================= 底弹层 ================= #}
@@ -412,6 +475,119 @@
   <button type="button" class="btn-text-danger" id="dpDelBtn" hidden>删除这条记录</button>
 </dialog>
 
+{% macro activity_items_editor(scope) %}
+  <div class="pill-row act-pills" data-act-pills="{{ scope }}"></div>
+  <button type="button" class="pill act-custom-toggle" data-act-custom-toggle aria-expanded="false">+ 自定义项目</button>
+  <div class="act-custom-panel" data-act-custom-panel hidden>
+    <div class="act-custom-input-row">
+      <input type="text" data-act-custom-input placeholder="输入项目名称（20 字内）" maxlength="20" autocomplete="off">
+      <button type="button" class="btn btn-activity btn-act-mini" data-act-custom-add>添加</button>
+    </div>
+    <div class="act-custom-list" data-act-custom-list></div>
+  </div>
+{% endmacro %}
+
+{# ---------------- 活动选择项目弹层（实时正计时起点） ---------------- #}
+<dialog class="sheet" id="activityPickDialog" aria-label="选择活动项目"
+        data-presets='{{ activity_preset_items | tojson }}' data-custom='{{ activity_custom_items | tojson }}'>
+  <div class="sheet-head">
+    <h3>选择活动项目</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <form method="post" action="{{ url_for('records.start_activity') }}" id="activityStartForm" data-need-by>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+    <input type="hidden" name="record_by" value="">
+    <input type="hidden" name="items_json" id="actStartItemsJson" value="">
+    <div class="opt-title">活动项目 <small>可多选，至少选 1 项</small></div>
+    {{ activity_items_editor('pick') }}
+    <p class="set-note" style="margin:12px 0 14px">开始后首页卡片显示「正在活动」并计时，再点一下卡片即可结束并写入时间线；刷新或换手机计时也不会丢。</p>
+    <button type="button" class="btn btn-activity" id="actStartBtn" disabled>开始活动（先选项目）</button>
+  </form>
+</dialog>
+
+{# ---------------- 活动补录 / 编辑弹层（完整表单） ---------------- #}
+<dialog class="sheet" id="activityDialog" aria-label="活动记录">
+  <div class="sheet-head">
+    <h3 id="activityDialogTitle">补录活动</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <form method="post" id="activityForm" action="{{ url_for('records.create_activity') }}" data-need-by>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+    <input type="hidden" name="record_by" value="">
+    <input type="hidden" name="items_json" id="actFormItemsJson" value="">
+    <div data-tp-row="actStart" data-label="开始" data-name="start" data-days="-1,0"></div>
+    <div data-tp-row="actEnd" data-label="结束" data-name="end" data-days="-1,0" data-tp-nullable="1"></div>
+    <div class="opt-title">活动时长 <small>分钟，必填</small></div>
+    <div class="amount">
+      <button type="button" class="step-btn" id="actDurMinus" aria-label="减少 5 分钟">−</button>
+      <div class="amt-val"><input type="number" name="duration_min" id="actDuration" class="act-dur-input" value="30" min="1" max="1440" inputmode="numeric" required><small>分钟</small></div>
+      <button type="button" class="step-btn" id="actDurPlus" aria-label="增加 5 分钟">＋</button>
+    </div>
+    <div class="opt-title">活动项目 <small>可多选，至少选 1 项</small></div>
+    {{ activity_items_editor('form') }}
+    <div class="field-row" style="margin-top:12px">
+      <span class="f-label">备注</span>
+      <input type="text" name="note" id="actNote" placeholder="可选" maxlength="200" autocomplete="off">
+    </div>
+    <button type="submit" class="btn btn-activity" id="actSave">保存活动</button>
+  </form>
+  <button type="button" class="btn-text-danger" id="actDelBtn" hidden>删除这条活动记录</button>
+</dialog>
+
+{# ---------------- 母乳亲喂：选侧开始实时正计时弹层 ---------------- #}
+<dialog class="sheet" id="nursingPickDialog" aria-label="选择亲喂侧别">
+  <div class="sheet-head">
+    <h3>选择亲喂侧别</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <form method="post" action="{{ url_for('records.start_nursing') }}" id="nursingStartForm" data-need-by>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+    <input type="hidden" name="record_by" value="">
+    <input type="hidden" name="side" id="nursingStartSide" value="">
+  </form>
+  <div class="side-pick">
+    <button type="button" class="side-big" data-nursing-pick="left">左胸<small>点开始正计时</small></button>
+    <button type="button" class="side-big" data-nursing-pick="right">右胸<small>点开始正计时</small></button>
+  </div>
+  <p class="set-note" style="margin:12px 0 4px">喂完这一侧再点一下卡片即结束并记入时间线；换另一边可再点「母乳」重新计一条。刷新或换手机计时也不会丢。</p>
+</dialog>
+
+{# ---------------- 母乳亲喂：补录 / 编辑弹层 ---------------- #}
+<dialog class="sheet" id="nursingDialog" aria-label="母乳亲喂记录">
+  <div class="sheet-head">
+    <h3 id="nursingDialogTitle">补录亲喂</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <form method="post" id="nursingForm" action="{{ url_for('records.create_nursing') }}" data-need-by>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+    <input type="hidden" name="record_by" value="">
+    <input type="hidden" name="nursing_side" id="nursingSide" value="left">
+    <div class="opt-title" style="margin-top:0">侧别</div>
+    <div class="seg" id="nursingSeg">
+      <button type="button" data-val="left" class="on">左</button>
+      <button type="button" data-val="right">右</button>
+      <button type="button" data-val="both">左右</button>
+    </div>
+    <div data-tp-row="nursingStart" data-label="时间" data-name="time" data-days="-1,0"></div>
+    <div class="opt-title">亲喂时长 <small>分钟，必填</small></div>
+    <div class="amount">
+      <button type="button" class="step-btn" id="nurDurMinus" aria-label="减少 5 分钟">−</button>
+      <div class="amt-val"><input type="number" name="duration_min" id="nurDuration" class="act-dur-input" value="15" min="1" max="1440" inputmode="numeric" required><small>分钟</small></div>
+      <button type="button" class="step-btn" id="nurDurPlus" aria-label="增加 5 分钟">＋</button>
+    </div>
+    <div class="field-row" style="margin-top:12px">
+      <span class="f-label">备注</span>
+      <input type="text" name="note" id="nurNote" placeholder="可选" maxlength="200" autocomplete="off">
+    </div>
+    <button type="submit" class="btn btn-nursing" id="nurSave">保存亲喂</button>
+  </form>
+  <button type="button" class="btn-text-danger" id="nurDelBtn" hidden>删除这条亲喂记录</button>
+</dialog>
+
 {# ---------------- 补录选择弹层 ---------------- #}
 <dialog class="sheet" id="backfillDialog" aria-label="补录">
   <div class="sheet-head">
@@ -423,6 +599,11 @@
     <span class="bf-main"><span class="bf-t">补录喂奶</span><span class="bf-d">类型、奶量、时间，可改到昨天</span></span>
     <span class="tl-chev"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
   </button>
+  <button type="button" class="bf-row" data-bf="nursing">
+    <span class="tl-ic nursing"><svg class="ic" aria-hidden="true"><use href="#i-nursing"/></svg></span>
+    <span class="bf-main"><span class="bf-t">补录亲喂</span><span class="bf-d">左 / 右 / 左右侧、时长与开始时间</span></span>
+    <span class="tl-chev"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
+  </button>
   <button type="button" class="bf-row" data-bf="sleep">
     <span class="tl-ic sleep"><svg class="ic" aria-hidden="true"><use href="#i-moon"/></svg></span>
     <span class="bf-main"><span class="bf-t">补录睡眠</span><span class="bf-d">开始、结束时间，自动算时长</span></span>
@@ -431,6 +612,11 @@
   <button type="button" class="bf-row" data-bf="diaper">
     <span class="tl-ic diaper"><svg class="ic" aria-hidden="true"><use href="#i-diaper"/></svg></span>
     <span class="bf-main"><span class="bf-t">补录尿布</span><span class="bf-d">换下时间、状态、颜色、是否使用尿布，可补昨天</span></span>
+    <span class="tl-chev"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
+  </button>
+  <button type="button" class="bf-row" data-bf="activity">
+    <span class="tl-ic activity"><svg class="ic" aria-hidden="true"><use href="#i-activity"/></svg></span>
+    <span class="bf-main"><span class="bf-t">补录活动</span><span class="bf-d">开始时间、时长、活动项目，可补今天或昨天</span></span>
     <span class="tl-chev"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
   </button>
   <button type="button" class="bf-row" data-bf="med">

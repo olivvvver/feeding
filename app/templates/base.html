@@ -34,9 +34,6 @@
       <button class="who" id="caregiverBtn" type="button" aria-label="切换记录人" aria-haspopup="dialog">
         <span class="who-dot" id="whoDot">爸</span><span id="whoName">爸爸</span><span class="caret">▾</span>
       </button>
-      <button class="icon-btn" id="settingsBtn" type="button" aria-label="设置" aria-haspopup="dialog">
-        <svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg>
-      </button>
     </div>
   </header>
 
@@ -48,14 +45,14 @@
     <a class="{{ 'on' if active_tab == 'record' else '' }}" href="{{ url_for('records.record') }}">
       <svg class="ic" aria-hidden="true"><use href="#i-bottle"/></svg>记录
     </a>
-    <a class="{{ 'on' if active_tab == 'lists' else '' }}" href="{{ url_for('main.lists') }}">
-      <svg class="ic" aria-hidden="true"><use href="#i-list"/></svg>清单
+    <a class="{{ 'on' if active_tab == 'stats' else '' }}" href="{{ url_for('records.stats') }}">
+      <svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>统计
     </a>
     <a class="{{ 'on' if active_tab == 'health' else '' }}" href="{{ url_for('records.health') }}">
       <svg class="ic" aria-hidden="true"><use href="#i-pulse"/></svg>健康
     </a>
-    <a class="{{ 'on' if active_tab == 'stats' else '' }}" href="{{ url_for('records.stats') }}">
-      <svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>统计
+    <a class="{{ 'on' if active_tab == 'me' else '' }}" href="{{ url_for('main.me') }}">
+      <svg class="ic" aria-hidden="true"><use href="#i-user"/></svg>我的
     </a>
   </nav>
 </div>
@@ -117,9 +114,9 @@
     <span><span class="s-t">记录人</span><span class="s-d">当前：<span id="setWho">爸爸</span> · 共 {{ caregivers|length }} 位</span></span>
     <span class="s-go">管理 <svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
   </button>
-  <button type="button" class="set-row" id="setBirth">
-    <span><span class="s-t">宝宝出生日期</span><span class="s-d">{% if birth_date %}已设置 {{ birth_date }} · 用于周龄与疫苗推算{% else %}还没设置（未出生也可以先不填）{% endif %}</span></span>
-    <span class="s-go">{% if birth_date %}修改{% else %}去设置{% endif %} <svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
+  <button type="button" class="set-row" id="setHomeActions">
+    <span><span class="s-t">首页模块</span><span class="s-d">首页大按钮区五个模块的显示与顺序</span></span>
+    <span class="s-go">调整 <svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
   </button>
   <div class="set-row" style="border-bottom:0;padding-bottom:0">
     <span><span class="s-t">外观</span><span class="s-d">深夜喂奶时用深色，眼睛不累</span></span>
@@ -150,6 +147,24 @@
   </form>
 </dialog>
 
+{# ---------------- 首页模块设置弹层（顺序 + 显隐） ---------------- #}
+<dialog class="sheet" id="homeActionsDialog" aria-label="首页模块"
+        data-order='{{ home_actions.order | tojson }}' data-hidden='{{ home_actions.hidden | tojson }}'>
+  <div class="sheet-head">
+    <h3>首页模块</h3>
+    <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <p class="set-note" style="margin-top:0">控制首页大按钮区五个模块的显示与顺序；隐藏只是不显示按钮，已记录的数据和时间线不受影响。</p>
+  <form method="post" action="{{ url_for('main.set_home_actions') }}" id="homeActionsForm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+    <input type="hidden" name="order" id="haOrder" value="">
+    <input type="hidden" name="hidden" id="haHidden" value="">
+    <div id="haList"></div>
+    <button type="submit" class="btn btn-primary" style="margin-top:14px">保存</button>
+  </form>
+</dialog>
+
 {# ---------------- 修改口令弹层 ---------------- #}
 <dialog class="card" id="passDialog" aria-label="修改家庭口令">
   <div class="sheet-head">
@@ -168,16 +183,22 @@
 </dialog>
 
 {# ---------------- 宝宝出生日期弹层（全站可开：顶部周龄行 / 设置 / 疫苗页） ---------------- #}
-<dialog class="sheet" id="birthdayDialog" aria-label="宝宝出生日期">
+<dialog class="sheet" id="birthdayDialog" aria-label="宝宝信息">
   <div class="sheet-head">
-    <h3>宝宝出生日期</h3>
+    <h3>宝宝信息</h3>
     <button class="icon-btn" data-close type="button" aria-label="关闭"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
   </div>
-  <form method="post" action="{{ url_for('records.set_birth_date') }}" id="birthdayForm">
+  <form method="post" action="{{ url_for('main.set_baby_profile') }}" id="birthdayForm">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
-    <div data-dp-row="bd" data-label="生日" data-name="birth_date" data-initial="{{ birth_date or '' }}" data-label-full="1" data-quick="0"></div>
-    <p class="set-note">用来在首页显示「宝宝今天几周几天」，也用来按免疫程序推算应种时间。还没出生可以先不填。</p>
+    <div class="field-row">
+      <label class="f-label" for="babyNameInput">名字</label>
+      <input type="text" id="babyNameInput" name="name" maxlength="20" value="{{ baby_name or '' }}"
+             placeholder="如 小汤圆" autocomplete="off">
+    </div>
+    <p class="card-note">名字最多 20 个字，留空则首页问候「小宝宝，你好」。</p>
+    <div data-dp-row="bd" data-label="生日" data-name="birth_date" data-initial="{{ birth_date or '' }}" data-label-full="1" data-quick="0" style="margin-top:4px"></div>
+    <p class="set-note">生日用来在首页显示周龄，也用来按免疫程序推算应种时间。还没出生可以先不填。</p>
     <button type="submit" class="btn btn-vax" style="margin-top:12px">保存</button>
   </form>
   {% if birth_date %}
@@ -231,9 +252,12 @@
   <symbol id="i-bottle" viewBox="0 0 24 24"><path d="M10.2 2.8h3.6v2.8h-3.6z"/><rect x="7" y="5.6" width="10" height="15.6" rx="3.2"/><path d="M7 10h10M7 13.8h10"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.2 14.2A8.4 8.4 0 1 1 9.8 3.8a6.6 6.6 0 0 0 10.4 10.4Z"/></symbol>
   <symbol id="i-diaper" viewBox="0 0 24 24"><path d="M5 6.5h14v3.6c0 4.4-3.1 7.9-7 7.9s-7-3.5-7-7.9z"/><path d="M9.4 14.2c1.8 1.3 3.4 1.3 5.2 0"/></symbol>
+  <symbol id="i-nursing" viewBox="0 0 24 24"><path d="M12 20.4s-7.4-4.7-7.4-10.2A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7.4 3c0 5.5-7.4 10.2-7.4 10.2z"/><path d="M12 15.5c1.3-1.1 2.1-2 2.1-3a2.1 2.1 0 0 0-4.2 0c0 1 .8 1.9 2.1 3z"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><rect x="3.4" y="13.6" width="7" height="6.8" rx="1.6"/><rect x="13.6" y="13.6" width="7" height="6.8" rx="1.6"/><rect x="8.5" y="3.8" width="7" height="6.8" rx="1.6"/></symbol>
   <symbol id="i-ruler" viewBox="0 0 24 24"><rect x="8.2" y="2.8" width="7.6" height="18.4" rx="2.2"/><path d="M10.8 7h2.4M10.8 11h3.4M10.8 15h2.4"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><rect x="5" y="3.8" width="14" height="16.4" rx="3"/><path d="M8.8 9l1.6 1.6L13 8M8.8 14.6h6.4"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.4" r="3.7"/><path d="M4.9 20.2c.9-3.7 3.7-5.7 7.1-5.7s6.2 2 7.1 5.7"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M9.6 7V5.5A1.5 1.5 0 0 1 11.1 4h1.8a1.5 1.5 0 0 1 1.5 1.5V7"/><path d="M5 7h14"/><path d="M6.5 7l1.1 11.1q.1 1.3 1.4 1.3h6q1.3 0 1.4-1.3L17.5 7"/><path d="M10.2 10.6v5.2M13.8 10.6v5.2"/></symbol>

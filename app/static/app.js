@@ -569,6 +569,58 @@
     });
   }
 
+  /* ---------------- 首页模块设置（顺序 + 显隐） ---------------- */
+  const homeActionsDialog = $('#homeActionsDialog');
+  const setHomeActionsBtn = $('#setHomeActions');
+  if (homeActionsDialog && setHomeActionsBtn) {
+    const HA_LABELS = { feed: '喂奶', nursing: '母乳亲喂', sleep: '睡眠', diaper: '尿布', activity: '活动' };
+    const haList = $('#haList', homeActionsDialog);
+    const haOrderInput = $('#haOrder', homeActionsDialog);
+    const haHiddenInput = $('#haHidden', homeActionsDialog);
+    let haOrder = [];
+    let haHidden = [];
+    try { haOrder = JSON.parse(homeActionsDialog.dataset.order || '[]'); } catch (e) { haOrder = []; }
+    try { haHidden = JSON.parse(homeActionsDialog.dataset.hidden || '[]'); } catch (e) { haHidden = []; }
+
+    const haRender = () => {
+      haOrderInput.value = haOrder.join(',');
+      haHiddenInput.value = haHidden.join(',');
+      haList.innerHTML = haOrder.map((key, i) => {
+        const off = haHidden.includes(key);
+        return `
+        <div class="ha-row${off ? ' off' : ''}" data-key="${key}">
+          <span class="ha-name">${HA_LABELS[key] || key}</span>
+          <span class="ha-ops">
+            <button type="button" class="ha-btn" data-ha-up aria-label="上移"${i === 0 ? ' disabled' : ''}>↑</button>
+            <button type="button" class="ha-btn" data-ha-down aria-label="下移"${i === haOrder.length - 1 ? ' disabled' : ''}>↓</button>
+            <button type="button" class="ha-toggle" data-ha-toggle>${off ? '已隐藏' : '显示中'}</button>
+          </span>
+        </div>`;
+      }).join('');
+    };
+    haList.addEventListener('click', (e) => {
+      const row = e.target.closest('.ha-row');
+      if (!row) return;
+      const key = row.dataset.key;
+      const i = haOrder.indexOf(key);
+      if (e.target.closest('[data-ha-up]') && i > 0) {
+        [haOrder[i - 1], haOrder[i]] = [haOrder[i], haOrder[i - 1]];
+        haRender();
+      } else if (e.target.closest('[data-ha-down]') && i >= 0 && i < haOrder.length - 1) {
+        [haOrder[i + 1], haOrder[i]] = [haOrder[i], haOrder[i + 1]];
+        haRender();
+      } else if (e.target.closest('[data-ha-toggle]')) {
+        haHidden = haHidden.includes(key) ? haHidden.filter((k) => k !== key) : haHidden.concat(key);
+        haRender();
+      }
+    });
+    setHomeActionsBtn.addEventListener('click', () => {
+      closeDialog(settingsDialog);
+      haRender();
+      openDialog(homeActionsDialog);
+    });
+  }
+
   /* 添加记录人：从记录人弹层打开居中弹窗（避免输入法遮挡底部输入框） */
   const addCaregiverDialog = $('#addCaregiverDialog');
   const btnAddCaregiver = $('#btnAddCaregiver');
@@ -1043,11 +1095,6 @@
     if (url.origin !== location.origin) return;
     e.preventDefault();
     setFormPending(form, true);
-    const quickTime = form.querySelector('#quickDiaperTime');
-    if (quickTime && !quickTime.value) {
-      const now = new Date();
-      quickTime.value = `${ymd(now)}T${hhmm(now)}`;
-    }
     const fd = new FormData(form);
     if (e.submitter && e.submitter.name) fd.set(e.submitter.name, e.submitter.value);
     const by = fd.get('record_by');
@@ -1159,7 +1206,7 @@
   const TP_MINS = Array.from({ length: 60 }, (_, i) => pad2(i));
   const tpCtrls = {};
 
-  function timeRowHtml(key, label, days) {
+  function timeRowHtml(key, label, days, nullable) {
     return `
       <button type="button" class="time-field" data-tp-field="${key}" aria-expanded="false">
         <span class="f-label" style="width:46px">${label}</span>
@@ -1174,6 +1221,7 @@
           <button type="button" class="tp-done" data-tp-done>完成</button>
         </div>
         <div class="tp-quick" data-tp-quick>
+          ${nullable ? '<button type="button" class="pill" data-tp-clear>未记录</button>' : ''}
           <button type="button" class="pill" data-ago="0">现在</button>
           <button type="button" class="pill" data-ago="15">15 分钟前</button>
           <button type="button" class="pill" data-ago="30">30 分钟前</button>
@@ -1188,7 +1236,7 @@
       </div>`;
   }
 
-  function mountTimePicker(row, key, initial, onChange) {
+  function mountTimePicker(row, key, initial, onChange, nullable = false) {
     const field = $(`[data-tp-field="${key}"]`, row);
     const panel = $(`[data-tp-panel="${key}"]`, row);
     const valEl = $(`[data-tp-val="${key}"]`, row);
@@ -1200,20 +1248,28 @@
       wM.innerHTML = TP_MINS.map((v) => `<div class="wheel-item">${v}</div>`).join('');
       wheelsReady = true;
     };
-    let val = new Date(initial || new Date());
-    val.setSeconds(0, 0);
+    let val = (nullable && !initial) ? null : new Date(initial || new Date());
+    if (val) val.setSeconds(0, 0);
     const mark = () => {
+      if (!val) return;
       [wH, wM].forEach((w, wi) => {
         const idx = wi === 0 ? val.getHours() : val.getMinutes();
         Array.prototype.forEach.call(w.children, (el, i) => el.classList.toggle('on', i === idx));
       });
     };
     const paint = (notify = true) => {
+      if (!val) {
+        valEl.textContent = '未记录';
+        $$('[data-tp-day] button', panel).forEach((b) => b.classList.remove('on'));
+        if (notify && onChange) onChange(null);
+        return;
+      }
       valEl.textContent = tpLabel(val);
       $$('[data-tp-day] button', panel).forEach((b) => b.classList.toggle('on', Number(b.dataset.day) === tpDayOffset(val)));
       if (notify && onChange) onChange(new Date(val));
     };
     const syncScroll = () => {
+      if (!val) return;
       wH.scrollTop = val.getHours() * TP_ITEM;
       wM.scrollTop = val.getMinutes() * TP_ITEM;
       mark();
@@ -1222,9 +1278,9 @@
       if (panel.hidden) return;
       const h = Math.max(0, Math.min(23, Math.round(wH.scrollTop / TP_ITEM)));
       const m = Math.max(0, Math.min(59, Math.round(wM.scrollTop / TP_ITEM)));
-      const next = new Date(val);
+      const next = val ? new Date(val) : new Date();
       next.setHours(h, m, 0, 0);
-      if (next.getTime() === val.getTime()) return;
+      if (val && next.getTime() === val.getTime()) return;
       val = next;
       paint();
       mark();
@@ -1244,19 +1300,27 @@
       if (willShow) { ensureWheels(); syncScroll(); panel.scrollIntoView({ block: 'nearest' }); }
     });
     $$('[data-tp-day] button', panel).forEach((b) => b.addEventListener('click', () => {
-      const next = new Date(val);
-      next.setDate(next.getDate() + (Number(b.dataset.day) - tpDayOffset(val)));
+      const next = val ? new Date(val) : new Date();
+      next.setDate(next.getDate() + (Number(b.dataset.day) - (val ? tpDayOffset(val) : 0)));
       val = next;
       paint();
       syncScroll();
     }));
-    $$('[data-tp-quick] .pill', panel).forEach((b) => b.addEventListener('click', () => {
+    $$('[data-tp-quick] [data-ago]', panel).forEach((b) => b.addEventListener('click', () => {
       const d = new Date(Date.now() - Number(b.dataset.ago) * 60000);
       d.setSeconds(0, 0);
       val = d;
       paint();
       syncScroll();
     }));
+    const clearBtn = $('[data-tp-clear]', panel);
+    if (clearBtn) clearBtn.addEventListener('click', () => {
+      val = null;
+      paint();
+      panel.hidden = true;
+      field.classList.remove('open');
+      field.setAttribute('aria-expanded', 'false');
+    });
     [wH, wM].forEach((w) => w.addEventListener('click', (e) => {
       const item = e.target.closest('.wheel-item');
       if (!item) return;
@@ -1270,34 +1334,42 @@
     });
     paint(false);
     return {
-      get: () => new Date(val),
-      set: (d) => { val = new Date(d || new Date()); val.setSeconds(0, 0); paint(); },
+      get: () => (val ? new Date(val) : null),
+      set: (d) => {
+        if (nullable && !d) { val = null; }
+        else { val = new Date(d || new Date()); val.setSeconds(0, 0); }
+        paint();
+      },
     };
   }
+
+  const tpHooks = {};
 
   function wireTimeRow(row) {
     const key = row.dataset.tpRow;
     const name = row.dataset.name || key;
     const label = row.dataset.label || '';
     const days = (row.dataset.days || '-1,0').split(',').map(Number).filter((n) => !isNaN(n));
+    const nullable = row.dataset.tpNullable === '1';
     row.classList.add('time-row');
-    row.innerHTML = timeRowHtml(key, label, days.length ? days : [-1, 0]);
+    row.innerHTML = timeRowHtml(key, label, days.length ? days : [-1, 0], nullable);
     const hidden = document.createElement('input');
     hidden.type = 'hidden';
     hidden.name = name;
     row.appendChild(hidden);
     const hintEl = row.dataset.tpHint ? document.getElementById(row.dataset.tpHint) : null;
-    const syncHint = (d) => { if (hintEl) hintEl.hidden = !(d.getHours() < 6); };
+    const syncHint = (d) => { if (hintEl) hintEl.hidden = !(d && d.getHours() < 6); };
     const now = new Date();
     const ctrl = mountTimePicker(row, key, now, (d) => {
-      hidden.value = `${ymd(d)}T${hhmm(d)}`;
+      hidden.value = d ? `${ymd(d)}T${hhmm(d)}` : '';
       syncHint(d);
-    });
+      if (tpHooks[key]) tpHooks[key](d);
+    }, nullable);
     hidden.value = `${ymd(now)}T${hhmm(now)}`;
     syncHint(now);
     tpCtrls[key] = {
       get: () => ctrl.get(),
-      set: (d) => { ctrl.set(d); hidden.value = `${ymd(d)}T${hhmm(d)}`; syncHint(d || new Date()); },
+      set: (d) => { ctrl.set(d || null); },
     };
   }
   $$('[data-tp-row]').forEach(wireTimeRow);
@@ -1498,7 +1570,7 @@
       if (btn._del) askDelete(btn._del.url, btn._del.label);
     });
   }
-  ['#feedDelBtn', '#sleepDelBtn', '#dpDelBtn', '#medDelBtn', '#growthDelBtn', '#vaxDelBtn', '#tempDelBtn'].forEach((sel) => bindDelBtn($(sel)));
+  ['#feedDelBtn', '#sleepDelBtn', '#dpDelBtn', '#medDelBtn', '#growthDelBtn', '#vaxDelBtn', '#tempDelBtn', '#actDelBtn', '#nurDelBtn'].forEach((sel) => bindDelBtn($(sel)));
 
   /* ---------------- 喂奶弹层 ---------------- */
   const feedDialog = $('#feedDialog');
@@ -1685,8 +1757,310 @@
     }));
     $$('#dpSkuRow .pill').forEach((p) => p.addEventListener('click', () => { dpState.skuId = p.dataset.skuId; dpSync(); }));
   }
-  const btnDiaperMore = $('#btnDiaperMore');
-  if (btnDiaperMore) btnDiaperMore.addEventListener('click', () => openDiaperDialog(null));
+  const btnDiaper = $('#btnDiaper');
+  if (btnDiaper) btnDiaper.addEventListener('click', () => openDiaperDialog(null));
+
+  /* ---------------- 活动模块（卡片正计时 + 补录/编辑完整表单 + 自定义常用项目） ---------------- */
+  let openActivityDialog = null;
+  const activityPickDialog = $('#activityPickDialog');
+  const activityDialog = $('#activityDialog');
+  if (activityPickDialog) {
+    const safeJsonArr = (s) => { try { const v = JSON.parse(s || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+    const presets = safeJsonArr(activityPickDialog.dataset.presets).map(String);
+    let customItems = safeJsonArr(activityPickDialog.dataset.custom).map(String);
+    const pickSelected = new Set();
+    let formSelected = new Set();
+
+    const scopeSelected = (scope) => (scope === 'pick' ? pickSelected : formSelected);
+    const scopeHidden = (scope) => $(scope === 'pick' ? '#actStartItemsJson' : '#actFormItemsJson');
+
+    function renderActScope(scope) {
+      const dlg = scope === 'pick' ? activityPickDialog : activityDialog;
+      if (!dlg) return;
+      const box = $('[data-act-pills]', dlg);
+      const sel = scopeSelected(scope);
+      const all = presets.concat(customItems.filter((c) => presets.indexOf(c) === -1));
+      if (box) {
+        box.innerHTML = all.map((name) => {
+          const on = sel.has(name) ? ' on' : '';
+          return `<button type="button" class="pill${on}" data-act-name="${name.replace(/"/g, '&quot;')}">${name.replace(/</g, '&lt;')}</button>`;
+        }).join('');
+      }
+      const hid = scopeHidden(scope);
+      if (hid) hid.value = JSON.stringify(Array.from(sel));
+      renderCustomList(dlg);
+      if (scope === 'pick') {
+        const startBtn = $('#actStartBtn');
+        if (startBtn) {
+          startBtn.disabled = sel.size === 0;
+          startBtn.textContent = sel.size ? `开始活动（已选 ${sel.size} 项）` : '开始活动（先选项目）';
+        }
+      }
+    }
+
+    function renderCustomList(dlg) {
+      const list = $('[data-act-custom-list]', dlg);
+      if (!list) return;
+      list.innerHTML = customItems.map((name) => {
+        const esc = name.replace(/</g, '&lt;');
+        return `<span class="act-custom-chip">${esc}<button type="button" data-act-del-custom="${name.replace(/"/g, '&quot;')}" aria-label="删除常用项目 ${esc}">×</button></span>`;
+      }).join('');
+    }
+
+    async function postCustomItem(action, name) {
+      try {
+        const fd = new FormData();
+        fd.set('action', action);
+        fd.set('name', name);
+        const token = $('#activityForm input[name="csrf_token"]')?.value || CSRF;
+        const res = await fetch('/records/activity/custom-items', {
+          method: 'POST', body: fd, credentials: 'same-origin',
+          headers: { 'X-Requested-With': 'fetch', 'X-CSRF-Token': token, 'Accept': 'application/json' },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) { showToast(data.error || '操作失败，请重试'); return null; }
+        customItems = Array.isArray(data.custom) ? data.custom : customItems;
+        return data;
+      } catch (err) {
+        showToast('网络不太稳，请再试一次');
+        return null;
+      }
+    }
+
+    [['pick', activityPickDialog], ['form', activityDialog]].forEach(([scope, dlg]) => {
+      if (!dlg) return;
+      // 项目 chip 多选切换（事件委托）
+      dlg.addEventListener('click', (e) => {
+        const pill = e.target.closest('[data-act-name]');
+        if (pill) {
+          const name = pill.dataset.actName;
+          const sel = scopeSelected(scope);
+          if (sel.has(name)) sel.delete(name); else sel.add(name);
+          renderActScope(scope);
+          return;
+        }
+        const delCustom = e.target.closest('[data-act-del-custom]');
+        if (delCustom) {
+          const name = delCustom.dataset.actDelCustom;
+          postCustomItem('remove', name).then((data) => {
+            if (!data) return;
+            scopeSelected('pick').delete(name);
+            formSelected.delete(name);
+            renderActScope('pick');
+            renderActScope('form');
+            showToast(`已移除常用项目「${name}」`);
+          });
+          return;
+        }
+        if (e.target.closest('[data-act-custom-toggle]')) {
+          const panel = $('[data-act-custom-panel]', dlg);
+          if (!panel) return;
+          panel.hidden = !panel.hidden;
+          const tog = $('[data-act-custom-toggle]', dlg);
+          if (tog) tog.setAttribute('aria-expanded', String(!panel.hidden));
+          if (!panel.hidden) {
+            renderCustomList(dlg);
+            const inp = $('[data-act-custom-input]', dlg);
+            if (inp) inp.focus();
+          }
+          return;
+        }
+        if (e.target.closest('[data-act-custom-add]')) {
+          const inp = $('[data-act-custom-input]', dlg);
+          const name = (inp && inp.value || '').trim();
+          if (!name) { showToast('请先输入项目名称'); return; }
+          postCustomItem('add', name).then((data) => {
+            if (!data) return;
+            const added = data.name || name;
+            if (inp) inp.value = '';
+            scopeSelected(scope).add(added);
+            renderActScope('pick');
+            renderActScope('form');
+            if (inp) inp.focus();
+            showToast(`已加入常用项目「${added}」`);
+          });
+        }
+      });
+      const customInput = $('[data-act-custom-input]', dlg);
+      if (customInput) customInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const addBtn = $('[data-act-custom-add]', dlg);
+          if (addBtn) addBtn.click();
+        }
+      });
+    });
+
+    // 空闲态卡片：打开选择项目弹层
+    const btnActivity = $('#btnActivity');
+    if (btnActivity && activityPickDialog) {
+      btnActivity.addEventListener('click', () => {
+        pickSelected.clear();
+        const panel = $('[data-act-custom-panel]', activityPickDialog);
+        if (panel) panel.hidden = true;
+        renderActScope('pick');
+        openDialog(activityPickDialog);
+      });
+    }
+
+    // 「开始活动」按钮：至少选 1 项后走 data-need-by 表单 AJAX 提交
+    const startForm = $('#activityStartForm');
+    const startBtn = $('#actStartBtn');
+    if (startForm && startBtn) {
+      startBtn.addEventListener('click', () => {
+        if (pickSelected.size === 0) { showToast('请先选择至少一项活动项目'); return; }
+        const hid = $('#actStartItemsJson');
+        if (hid) hid.value = JSON.stringify(Array.from(pickSelected));
+        if (typeof startForm.requestSubmit === 'function') startForm.requestSubmit();
+        else startForm.dispatchEvent(new Event('submit', { cancelable: true }));
+      });
+    }
+
+    // 进行中卡片：每秒刷新已计时长度（计时状态在数据库，刷新页面自动恢复）
+    const actStopBtn = $('#btnActivityStop');
+    if (actStopBtn && actStopBtn.dataset.since) {
+      const since = new Date(actStopBtn.dataset.since).getTime();
+      const itemsLabel = actStopBtn.dataset.items || '';
+      const subEl = $('#activityRunSub');
+      const fmtElapsed = (ms) => {
+        const s = Math.max(0, Math.floor(ms / 1000));
+        const m = Math.floor(s / 60), sec = s % 60, h = Math.floor(m / 60);
+        return h > 0 ? `${h}:${pad2(m % 60)}:${pad2(sec)}` : `${pad2(m)}:${pad2(sec)}`;
+      };
+      const tick = () => {
+        if (!subEl) return;
+        subEl.textContent = `${fmtElapsed(Date.now() - since)}${itemsLabel ? ' · ' + itemsLabel : ''}`;
+      };
+      tick();
+      timers.add(setInterval(tick, 1000));
+    }
+
+    // 补录 / 编辑弹层：时长自动联动与步进
+    const activityForm = $('#activityForm');
+    const durInput = $('#actDuration');
+    const autoDurFromTimes = () => {
+      if (!activityDialog || !activityDialog.open || !durInput) return;
+      const s = tpCtrls.actStart ? tpCtrls.actStart.get() : null;
+      const e = tpCtrls.actEnd ? tpCtrls.actEnd.get() : null;
+      if (!s || !e) return;
+      const mins = Math.round((e.getTime() - s.getTime()) / 60000);
+      if (mins <= 0) return;
+      durInput.value = Math.min(1440, mins);
+    };
+    tpHooks.actStart = autoDurFromTimes;
+    tpHooks.actEnd = autoDurFromTimes;
+    const stepDur = (delta) => {
+      if (!durInput) return;
+      const cur = Number(durInput.value) || 0;
+      durInput.value = Math.max(1, Math.min(1440, cur + delta));
+    };
+    const dm = $('#actDurMinus'), dp = $('#actDurPlus');
+    if (dm) dm.addEventListener('click', () => stepDur(-5));
+    if (dp) dp.addEventListener('click', () => stepDur(5));
+
+    openActivityDialog = function (rec) {
+      if (!activityDialog || !activityForm) return;
+      activityForm.action = rec ? `/records/activity/${rec.id}` : '/records/activity';
+      const title = $('#activityDialogTitle');
+      if (title) title.textContent = rec ? '编辑活动' : '补录活动';
+      if (tpCtrls.actStart) tpCtrls.actStart.set(rec ? parseLocal(rec.start) : new Date());
+      if (tpCtrls.actEnd) tpCtrls.actEnd.set(rec && rec.end ? parseLocal(rec.end) : null);
+      if (durInput) {
+        if (rec && Number(rec.duration) > 0) durInput.value = rec.duration;
+        else if (rec && rec.end) autoDurFromTimes();
+        else durInput.value = 30;
+      }
+      formSelected = new Set(rec && Array.isArray(rec.items) ? rec.items : []);
+      const noteEl = $('#actNote');
+      if (noteEl) noteEl.value = rec ? (rec.note || '') : '';
+      const saveBtn = $('#actSave');
+      if (saveBtn) saveBtn.textContent = rec ? '保存修改' : '保存活动';
+      const del = $('#actDelBtn');
+      if (del) {
+        del.hidden = !rec;
+        if (rec) del._del = { url: `/records/activity/${rec.id}/delete`, label: '这条活动记录' };
+      }
+      const panel = $('[data-act-custom-panel]', activityDialog);
+      if (panel) panel.hidden = true;
+      renderActScope('form');
+      openDialog(activityDialog);
+    };
+  }
+
+  /* ---------------- 母乳亲喂（选侧实时正计时 + 补录/编辑表单） ---------------- */
+  let openNursingDialog = null;
+  const nursingPickDialog = $('#nursingPickDialog');
+  const nursingDialog = $('#nursingDialog');
+  const nursingForm = $('#nursingForm');
+
+  function setNursingSide(side) {
+    const hid = $('#nursingSide');
+    if (hid) hid.value = side;
+    $$('#nursingSeg button').forEach((b) => b.classList.toggle('on', b.dataset.val === side));
+  }
+  $$('#nursingSeg button').forEach((b) => b.addEventListener('click', () => setNursingSide(b.dataset.val)));
+
+  // 空闲态卡片 → 打开选侧弹层；点左胸/右胸 → 提交开始正计时
+  const btnNursing = $('#btnNursing');
+  if (btnNursing && nursingPickDialog) {
+    btnNursing.addEventListener('click', () => openDialog(nursingPickDialog));
+    $$('[data-nursing-pick]', nursingPickDialog).forEach((b) => b.addEventListener('click', () => {
+      const hid = $('#nursingStartSide');
+      const startForm = $('#nursingStartForm');
+      if (hid) hid.value = b.dataset.nursingPick;
+      if (startForm && typeof startForm.requestSubmit === 'function') startForm.requestSubmit();
+      else if (startForm) startForm.dispatchEvent(new Event('submit', { cancelable: true }));
+    }));
+  }
+
+  // 计时中卡片：每秒刷新已喂时长（存 settings，刷新或换设备自动恢复）
+  const nurStopBtn = $('#btnNursingStop');
+  if (nurStopBtn && nurStopBtn.dataset.since) {
+    const since = new Date(nurStopBtn.dataset.since).getTime();
+    const sideLabel = nurStopBtn.dataset.side === 'right' ? '右侧' : '左侧';
+    const subEl = $('#nursingRunSub');
+    const fmtElapsed = (ms) => {
+      const s = Math.max(0, Math.floor(ms / 1000));
+      const m = Math.floor(s / 60), sec = s % 60, h = Math.floor(m / 60);
+      return h > 0 ? `${h}:${pad2(m % 60)}:${pad2(sec)}` : `${pad2(m)}:${pad2(sec)}`;
+    };
+    const tick = () => {
+      if (subEl) subEl.textContent = `${fmtElapsed(Date.now() - since)} · 点一下结束`;
+    };
+    tick();
+    timers.add(setInterval(tick, 1000));
+  }
+
+  // 时长步进器（±5 分钟）
+  const nurDurInput = $('#nurDuration');
+  const stepNurDur = (delta) => {
+    if (!nurDurInput) return;
+    const cur = Number(nurDurInput.value) || 0;
+    nurDurInput.value = Math.max(1, Math.min(1440, cur + delta));
+  };
+  const nm = $('#nurDurMinus'), np = $('#nurDurPlus');
+  if (nm) nm.addEventListener('click', () => stepNurDur(-5));
+  if (np) np.addEventListener('click', () => stepNurDur(5));
+
+  openNursingDialog = function (rec) {
+    if (!nursingDialog || !nursingForm) return;
+    nursingForm.action = rec ? `/records/nursing/${rec.id}` : '/records/nursing';
+    const title = $('#nursingDialogTitle');
+    if (title) title.textContent = rec ? '编辑亲喂' : '补录亲喂';
+    if (tpCtrls.nursingStart) tpCtrls.nursingStart.set(rec && rec.time ? parseLocal(rec.time) : new Date());
+    setNursingSide(rec && rec.side ? rec.side : 'left');
+    if (nurDurInput) nurDurInput.value = rec && Number(rec.duration) > 0 ? rec.duration : 15;
+    const noteEl = $('#nurNote');
+    if (noteEl) noteEl.value = rec ? (rec.note || '') : '';
+    const saveBtn = $('#nurSave');
+    if (saveBtn) saveBtn.textContent = rec ? '保存修改' : '保存亲喂';
+    const del = $('#nurDelBtn');
+    if (del) {
+      del.hidden = !rec;
+      if (rec) del._del = { url: `/records/nursing/${rec.id}/delete`, label: '这条亲喂记录' };
+    }
+    openDialog(nursingDialog);
+  };
 
   /* ---------------- 用药弹层（记录页 / 健康页共用） ---------------- */
   const medDialog = $('#medDialog');
@@ -1754,9 +2128,39 @@
       const k = b.dataset.bf;
       if (k === 'feed') openFeedDialog(null);
       else if (k === 'sleep') openSleepDialog(null);
+      else if (k === 'nursing' && openNursingDialog) openNursingDialog(null);
       else if (k === 'diaper') openDiaperDialog(null);
+      else if (k === 'activity' && openActivityDialog) openActivityDialog(null);
       else if (k === 'med') openMedDialog(null);
     }));
+  }
+
+  /* ---------------- 记录页：时间线类型筛选（全部 / 喂养 / 睡眠 / 尿布 / 用药 / 体温 / 生长 / 疫苗） ---------------- */
+  const tlFilters = $('#tlFilters');
+  if (tlFilters) {
+    const chips = $$('.tl-chip', tlFilters);
+    const rows = $$('#timeline > li[data-tl-kind]');
+    const countEl = $('#tlCount');
+    const emptyEl = $('#tlEmpty');
+    const filterEmptyEl = $('#tlFilterEmpty');
+    const applyFilter = (kind) => {
+      chips.forEach((c) => {
+        const on = c.dataset.filter === kind;
+        c.classList.toggle('on', on);
+        c.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      let visible = 0;
+      rows.forEach((li) => {
+        const show = kind === 'all' || li.dataset.tlKind === kind;
+        li.hidden = !show;
+        if (show) visible += 1;
+      });
+      if (countEl) countEl.textContent = `${visible} 项`;
+      if (emptyEl) emptyEl.hidden = rows.length > 0;
+      if (filterEmptyEl) filterEmptyEl.hidden = !(rows.length > 0 && visible === 0);
+    };
+    chips.forEach((c) => c.addEventListener('click', () => applyFilter(c.dataset.filter)));
+    applyFilter('all');
   }
 
   /* ---------------- 记录页：时间线行点击 → 打开对应编辑弹层（含健康模块，不跳页） ---------------- */
@@ -1767,12 +2171,24 @@
     btn.addEventListener('click', () => {
       const d = btn.dataset;
       const rec = { id: d.id, note: d.note, by: d.by };
-      if (d.kind === 'feed') openFeedDialog(Object.assign(rec, { time: d.time, type: d.type, amount: d.amount, milk: d.milk }));
+      if (d.kind === 'feed') {
+        if (d.feedMode === 'nursing') {
+          if (openNursingDialog) openNursingDialog({ id: d.id, time: d.time, side: d.side, duration: Number(d.duration || 0), note: d.note });
+        } else {
+          openFeedDialog(Object.assign(rec, { time: d.time, type: d.type, amount: d.amount, milk: d.milk }));
+        }
+      }
       else if (d.kind === 'sleep') openSleepDialog(Object.assign(rec, { start: d.start, end: d.end }));
       else if (d.kind === 'diaper') {
         openDiaperDialog(Object.assign(rec, {
           time: d.time, dstatus: d.dstatus, dcolor: d.dcolor, dconsistency: d.dconsistency,
           dcontents: d.dcontents, dused: d.dused, dsku: d.dsku, devents: d.devents,
+        }));
+      } else if (d.kind === 'activity' && openActivityDialog) {
+        let actItems = [];
+        try { actItems = JSON.parse(d.items || '[]'); } catch (err) { actItems = []; }
+        openActivityDialog(Object.assign(rec, {
+          start: d.start, end: d.end, duration: Number(d.duration || 0), items: Array.isArray(actItems) ? actItems : [],
         }));
       } else if (d.kind === 'med') {
         openMedDialog(Object.assign(rec, { time: d.time, drug: d.drug, dose: d.dose }));
@@ -1808,6 +2224,9 @@
       histPicker = wireDatePanel(container, cur, { onChange: syncGo, minYear: histMinYear, maxYear: histMaxYear });
       syncGo();
       openDialog(viewDateDialog);
+      // 弹层打开前 dialog 为 display:none，滚轮没有布局，wireDatePanel 里的 scrollTop
+      // 设置会全部无效（滚轮停在最小值 2025/01/01）；打开拿到布局后再同步一次位置。
+      requestAnimationFrame(() => { if (histPicker) histPicker.sync(); });
     });
     histGo.addEventListener('click', () => {
       if (!histPicker) return;
@@ -1826,10 +2245,14 @@
     if (dpCtrls.bd) dpCtrls.bd.set(birthInitial ? parseYMD(birthInitial) : new Date());
     openDialog(birthdayDialog);
   }
-  ['#ageLine', '#setBirth', '#btnBirth'].forEach((sel) => {
+  ['#btnBirth', '#meBaby'].forEach((sel) => {
     const el = $(sel);
     if (el) el.addEventListener('click', openBirthdayDialog);
   });
+
+  /* ---------------- 我的页：设置入口打开设置弹层 ---------------- */
+  const meSettingsBtn = $('#meSettings');
+  if (meSettingsBtn) meSettingsBtn.addEventListener('click', () => openDialog(settingsDialog));
 
   /* ---------------- 睡眠进行中计时（每 30 秒刷新） ---------------- */
   const sleepBtn = $('#btnSleep');
@@ -2027,11 +2450,6 @@
     form.addEventListener('submit', () => {
       const inp = form.querySelector('input[name="record_by"]');
       if (inp) inp.value = currentCaregiver();
-      const quickTime = form.querySelector('#quickDiaperTime');
-      if (quickTime && !quickTime.value) {
-        const now = new Date();
-        quickTime.value = `${ymd(now)}T${hhmm(now)}`;
-      }
     });
   });
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import json
 import re
 import secrets
 from datetime import datetime, timezone
@@ -142,6 +143,35 @@ def set_setting(key: str, value: str) -> None:
         "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
         (key, value),
     )
+
+
+# ------------------------------------------------------------
+# 首页大按钮模块配置（显示与顺序）
+# ------------------------------------------------------------
+# 首页动作区五个模块的合法 key（与模板/JS 约定一致）
+HOME_ACTION_KEYS = ("feed", "nursing", "sleep", "diaper", "activity")
+
+
+def get_home_actions() -> dict:
+    """读取首页模块配置（settings 键 home_actions）；缺失或非法时回退为全显、默认顺序。"""
+    raw = get_setting("home_actions", "") or ""
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        data = None
+    order = data.get("order") if isinstance(data, dict) else None
+    hidden = data.get("hidden") if isinstance(data, dict) else None
+    if (
+        not isinstance(order, list)
+        or len(order) != len(HOME_ACTION_KEYS)
+        or len(set(order)) != len(HOME_ACTION_KEYS)
+        or not all(k in HOME_ACTION_KEYS for k in order)
+    ):
+        order = list(HOME_ACTION_KEYS)
+    if not isinstance(hidden, list):
+        hidden = []
+    hidden = [k for k in hidden if k in HOME_ACTION_KEYS]
+    return {"order": [str(k) for k in order], "hidden": [str(k) for k in hidden]}
 
 
 # ------------------------------------------------------------

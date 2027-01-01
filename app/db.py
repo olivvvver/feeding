@@ -268,6 +268,11 @@ def _ensure_column(conn: sqlite3.Connection, table: str, column: str, ddl: str) 
         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
 
 
+def _migrate_baby_name(conn: sqlite3.Connection) -> None:
+    """老库升级：baby_profile 加 name 列（宝宝名字，问候语用）。"""
+    _ensure_column(conn, "baby_profile", "name", "TEXT")
+
+
 def _migrate_asset_multi(conn: sqlite3.Connection) -> None:
     """老库升级：资产库多商品化（2027-01-01 第二轮改版）。
 
@@ -316,6 +321,7 @@ def init_db(db_path: str | Path, schema_path: str | Path) -> None:
         _migrate_diaper_logs_v2(conn)
         _migrate_diaper_pack_fields(conn)
         _migrate_asset_multi(conn)
+        _migrate_baby_name(conn)
         conn.commit()
     finally:
         conn.close()

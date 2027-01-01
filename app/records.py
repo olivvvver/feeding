@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -21,6 +22,7 @@ from flask import (
     Blueprint,
     abort,
     flash,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -29,7 +31,7 @@ from flask import (
 )
 
 from .db import get_db, utc_now
-from .helpers import get_setting, safe_next, set_setting, to_shanghai
+from .helpers import get_home_actions, get_setting, safe_next, set_setting, to_shanghai
 
 bp = Blueprint("records", __name__)
 
@@ -39,7 +41,7 @@ SHANGHAI = ZoneInfo("Asia/Shanghai")
 FEED_TYPES = {"breast_milk": "母乳", "formula": "奶粉"}
 # 尿布：排泄与状态（湿 / 脏 / 混合）
 DIAPER_STATUS = {"wet": "小便 · 湿", "dirty": "大便 · 脏", "mixed": "小便+大便 · 混合"}
-DIAPER_STATUS_SHORT = {"wet": "湿", "dirty": "脏", "mixed": "混合"}
+DIAPER_STATUS_SHORT = {"wet": "小便", "dirty": "大便", "mixed": "混合"}
 # 尿布：尿色（仅「湿」）
 URINE_COLORS = {"normal": "正常", "yellow": "黄色", "red": "红色", "tea": "茶色", "milky": "乳白色"}
 # 尿布：便色（「脏」/「混合」），DOTS 为界面圆点色值
@@ -96,6 +98,15 @@ MILK_EVENT_KINDS = {"stock_in": "囤货入库", "open": "新开一罐", "consume
 SETTING_MILK_TRANSITION = "milk_transition"     # 转奶阶段开关：1=开 / 0=关
 SETTING_DEFAULT_MILK = "default_milk_id"        # 默认扣减奶粉商品 id
 SETTING_DEFAULT_DIAPER = "default_diaper_id"    # 默认扣减纸尿裤商品 id
+SETTING_ACTIVITY_CUSTOM = "activity_custom_items"  # 活动自定义常用项目（JSON 字符串数组）
+SETTING_NURSING_ONGOING = "nursing_ongoing"  # 进行中的亲喂正计时（JSON：start_utc/side/by）
+NURSING_SIDES = {"left": "左", "right": "右", "both": "左右"}  # 亲喂侧别标签
+# 活动项目预设 14 项（自定义常用项存 settings，追加显示在后）
+ACTIVITY_PRESET_ITEMS = (
+    "黑白卡", "抬头练习", "翻身练习", "追视训练", "抓握训练",
+    "亲子互动", "户外散步", "音乐律动", "公园遛弯", "推车出行",
+    "户外晒太阳", "逛商场", "游乐场", "亲子游泳",
+)
 MED_INTERVALS = (4, 6, 8, 12, 24)
 MED_QUICK = ("布洛芬混悬液", "对乙酰氨基酚滴剂", "维生素D3滴剂", "益生菌", "西甲硅油")
 GROWTH_METRICS = {
@@ -142,6 +153,7 @@ UNDO_DELETE_TABLES = {
     "med_logs",
     "vaccine_records",
     "med_reminders",
+    "activity_logs",
 }
 
 
@@ -311,6 +323,23 @@ def _get_birth() -> str | None:
     return row["birth_date"] if row and row["birth_date"] else None
 
 
+def _get_baby_name() -> str | None:
+    """读取宝宝名字，未设置返回 None。"""
+    row = get_db().execute("SELECT name FROM baby_profile WHERE id = 1").fetchone()
+    return (row["name"] or "").strip() or None if row else None
+
+
+def _set_baby_name(name: str | None) -> None:
+    """写入/清空宝宝名字（单行 id=1，与出生日期同一行）。"""
+    db = get_db()
+    now = utc_now()
+    db.execute(
+        "INSERT INTO baby_profile (id, name, created_at, updated_at) VALUES (1, ?, ?, ?) "
+        "ON CONFLICT(id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at",
+        (name, now, now),
+    )
+
+
 def _set_birth(value: str | None) -> None:
     """写入/清空宝宝出生日期（单行 id=1）。"""
     db = get_db()
@@ -334,8 +363,7 @@ def _age_texts(birth: str | None) -> dict:
         return {"set": False, "born": False, "age_line": "设置宝宝出生日期", "age_short": ""}
     days = (today - bd).days
     if days < 0:
-        return {"set": True, "born": False, "age_line": f"预产 {bd.month}月{bd.day}日 · 还没出生", "age_short": ""}
-    # 月龄按「满月」对齐：先算总月数，再扣掉还没到生日当天的那个月，剩余天数从对齐日算
+        return {"set": True, "born": False, "age_line": f"预产 {bd.month}月{bd.day}日 · 还没出生", "age_short": ""}    # 月龄按「满月」对齐：先算总月数，再扣掉还没到生日当天的那个月，剩余天数从对齐日算
     months_total = (today.year - bd.year) * 12 + (today.month - bd.month)
     anchor = _add_months(bd, months_total)
     if anchor > today:
@@ -352,7 +380,7 @@ def _age_texts(birth: str | None) -> dict:
     return {
         "set": True,
         "born": True,
-        "age_line": f"宝宝今天 {days // 7} 周 {days % 7} 天",
+        "age_line": f"{days // 7} 周 {days % 7} 天",
         "age_short": short,
         "birth_text": f"{bd.year}年{bd.month}月{bd.day}日",
     }
@@ -1116,6 +1144,76 @@ def _stats_context() -> dict:
     }
 
 
+# ------------------------------------------------------------
+# 活动记录辅助函数（项目列表清洗、自定义常用项存取、表单读取校验）
+# ------------------------------------------------------------
+def _clean_activity_names(raw) -> list[str]:
+    """把 JSON 数组字符串或列表清洗为去重后的项目名列表（每项 ≤ 20 字，最多 10 项）。"""
+    data = raw
+    if isinstance(raw, str):
+        text = raw.strip()
+        if not text:
+            return []
+        try:
+            data = json.loads(text)
+        except ValueError:
+            data = text.split(",")
+    if not isinstance(data, list):
+        return []
+    out: list[str] = []
+    for item in data:
+        name = str(item or "").strip()[:20]
+        if name and name not in out:
+            out.append(name)
+    return out[:10]
+
+
+def _activity_custom_items() -> list[str]:
+    """读取用户自定义的活动常用项目（排除与预设重名的项）。"""
+    raw = get_setting(SETTING_ACTIVITY_CUSTOM, "[]") or "[]"
+    names = _clean_activity_names(raw)
+    return [n for n in names[:30] if n not in ACTIVITY_PRESET_ITEMS]
+
+
+def _read_activity_form() -> tuple[dict, str | None]:
+    """读取并校验补录 / 编辑活动表单。
+
+    规则（Q6）：
+    * 时长（分钟，1~1440）是唯一真源，必填；
+    * 结束时间可空：空则存 NULL（补录未填结束，不算进行中计时）；
+    * 若填了结束时间且与「开始 + 时长」不一致，以时长为准自动对齐结束时间。
+    """
+    s = _parse_local(request.form.get("start"))
+    if s is None:
+        return {}, "请填写正确的开始时间"
+    try:
+        duration_min = _int_or_none(request.form.get("duration_min"), lo=1, hi=1440)
+    except ValueError:
+        duration_min = None
+    if duration_min is None:
+        return {}, "请填写活动时长（1～1440 分钟）"
+    e_raw = (request.form.get("end") or "").strip()
+    if e_raw:
+        e_check = _parse_local(e_raw)
+        if e_check is None:
+            return {}, "结束时间格式不对"
+        if e_check <= s:
+            return {}, "结束时间要晚于开始时间（跨午夜请把开始改到昨天）"
+    e_utc = _to_utc_iso(s + timedelta(minutes=duration_min)) if e_raw else None
+    items = _clean_activity_names(request.form.get("items_json") or request.form.get("items"))
+    if not items:
+        return {}, "请至少选择一项活动项目"
+    note = (request.form.get("note") or "").strip()[:200]
+    return {
+        "start_utc": _to_utc_iso(s),
+        "end_utc": e_utc,
+        "duration_min": duration_min,
+        "items_json": json.dumps(items, ensure_ascii=False),
+        "items_text": "、".join(items),
+        "note": note,
+    }, None
+
+
 def _record_page_context(view: date) -> dict:
     """组装记录页数据：状态卡、时间线、提醒条、睡眠按钮与头部日期。"""
     db = get_db()
@@ -1134,6 +1232,7 @@ def _record_page_context(view: date) -> dict:
     growths = [dict(r) for r in db.execute("SELECT * FROM growth_logs WHERE date = ? ORDER BY id DESC", (day_str,)).fetchall()]
     vaxes = [dict(r) for r in db.execute("SELECT * FROM vaccine_records WHERE date = ? ORDER BY id DESC", (day_str,)).fetchall()]
     sleeps = _sleeps_for_day(start_utc, end_utc)
+    activities = _rows_for_day("activity_logs", "start_at", start_utc, end_utc)
 
     # 进行中的睡眠（全局只有一条：end_at IS NULL 的最新一条）
     ongoing_row = db.execute(
@@ -1154,6 +1253,11 @@ def _record_page_context(view: date) -> dict:
     diaper_used = sum(1 for r in diapers if r["used_diaper"])
     diaper_wet = sum(1 for r in diapers if r["status"] in ("wet", "mixed"))
     diaper_dirty = sum(1 for r in diapers if r["status"] in ("dirty", "mixed"))
+    # 状态卡汇总格：亲喂（次数与分钟）与活动（分钟与次数），跨进行中的不计入
+    nursing_day = [r for r in feeds if (r["feed_mode"] or "bottle") == "nursing"]
+    nursing_count = len(nursing_day)
+    nursing_minutes_total = sum(int(r["nursing_minutes"] or 0) for r in nursing_day)
+    activity_minutes_total = sum(int(r["duration_min"] or 0) for r in activities if r["duration_min"] is not None)
 
     # 状态卡
     status: dict = {}
@@ -1178,18 +1282,28 @@ def _record_page_context(view: date) -> dict:
             "today": True,
             "last_feed_rel": _rel_text(last_feed["time"]) if last_feed else "—",
             "last_feed_sub": (
-                f"{_hhmm(last_feed['time'])}{' · 夜奶' if _is_night_feed(last_feed['time']) else ''} · {FEED_TYPES.get(last_feed['type'], '喂奶')} {int(last_feed['amount_ml'] or 0)} ml · {last_feed['record_by'] or ''}".rstrip(" ·")
+                (
+                    f"{_hhmm(last_feed['time'])}{' · 夜奶' if _is_night_feed(last_feed['time']) else ''} · 母乳亲喂 · {NURSING_SIDES.get(last_feed['nursing_side'], '左')} {int(last_feed['nursing_minutes'] or 0)} 分钟 · {last_feed['record_by'] or ''}".rstrip(" ·")
+                    if last_feed["feed_mode"] == "nursing"
+                    else f"{_hhmm(last_feed['time'])}{' · 夜奶' if _is_night_feed(last_feed['time']) else ''} · {FEED_TYPES.get(last_feed['type'], '喂奶')} {int(last_feed['amount_ml'] or 0)} ml · {last_feed['record_by'] or ''}".rstrip(" ·")
+                )
                 if last_feed else "还没有记录"
             ),
-            "last_feed_short": f"上次 {int(last_feed['amount_ml'] or 0)} ml" if last_feed else "母乳 · 奶粉",
+            "last_feed_short": (f"上次亲喂 {int(last_feed['nursing_minutes'] or 0)} 分钟" if last_feed["feed_mode"] == "nursing" else f"上次 {int(last_feed['amount_ml'] or 0)} ml") if last_feed else "母乳 · 奶粉",
             "last_wake_rel": _rel_text(last_wake["end_at"]) if last_wake else "—",
             "last_wake_dur": f"睡了 {_span_text(last_wake['start_at'], last_wake['end_at'])}" if last_wake else "—",
             "sleep_today_text": sleep_today_text,
+            "sleep_today_count": len(seg_ms_today),
             "total_ml": total_ml,
             "feed_count": len(feeds),
+            "bottle_count": len(feeds) - nursing_count,
             "diaper_used": diaper_used,
             "diaper_wet": diaper_wet,
             "diaper_dirty": diaper_dirty,
+            "nursing_count": nursing_count,
+            "nursing_minutes_total": nursing_minutes_total,
+            "activity_minutes_total": activity_minutes_total,
+            "activity_count": len(activities),
         }
     else:
         seg_ms = [m for m in (_sleep_overlap_ms(r, day_start_dt, day_end_dt) for r in sleeps) if m > 0]
@@ -1222,6 +1336,10 @@ def _record_page_context(view: date) -> dict:
                 "time_local": _local_input(r["time"]),
                 "type": r["type"],
                 "type_label": FEED_TYPES.get(r["type"], "喂奶"),
+                "feed_mode": r["feed_mode"] or "bottle",
+                "nursing_side": r["nursing_side"] or "",
+                "nursing_side_label": NURSING_SIDES.get(r["nursing_side"], "左"),
+                "nursing_minutes": int(r["nursing_minutes"] or 0),
                 "amount": int(r["amount_ml"] or 0),
                 "night": _is_night_feed(r["time"]),
                 "milk_product_id": r["milk_product_id"] or "",
@@ -1352,6 +1470,32 @@ def _record_page_context(view: date) -> dict:
                 "href": "/health?view=vax" + (f"&open={r['item_id']}" if r["item_id"] else ""),
             }
         )
+    for r in activities:
+        # 实时计时进行中的活动由首页卡片展示，不重复进时间线
+        if r["end_at"] is None and r["duration_min"] is None:
+            continue
+        act_items = _clean_activity_names(r["items"])
+        dur_min = int(r["duration_min"] or 0)
+        time_range = (
+            f"{_hhmm(r['start_at'])} – {_hhmm(r['end_at'])}" if r["end_at"] else f"{_hhmm(r['start_at'])} 开始"
+        )
+        tl.append(
+            {
+                "kind": "activity",
+                "sort": r["end_at"] or r["start_at"],
+                "id": r["id"],
+                "time_hhmm": _hhmm(r["start_at"]),
+                "start_local": _local_input(r["start_at"]),
+                "end_local": _local_input(r["end_at"]) if r["end_at"] else "",
+                "duration_min": dur_min,
+                "duration_text": f"{dur_min} 分钟",
+                "time_range_text": time_range,
+                "act_items": act_items,
+                "title_text": "、".join(act_items) if act_items else "活动",
+                "note": r["note"] or "",
+                "by": r["record_by"] or "",
+            }
+        )
     tl.sort(key=lambda x: (x["sort"], x["id"]), reverse=True)
 
     # 首页提醒条（仅今天视图）：进行中的用药提醒 + 到期/逾期/7 天内疫苗
@@ -1427,25 +1571,78 @@ def _record_page_context(view: date) -> dict:
         milk_rems.sort(key=lambda x: x["prio"])
         reminders.extend(milk_rems[:2])
 
-    # 头部日期
+    # 头部标题：问候语常驻（历史日期只影响时间线内容）；date_pill 保留日期信息
+    baby_name = _get_baby_name()
+    title = f"{baby_name}宝宝，你好" if baby_name else "小宝宝，你好"
     delta = (view - today).days
     if delta == 0:
-        title = "今天"
         date_pill = f"今天 · {_m_d_text(view)}"
     elif delta == -1:
-        title = "昨天"
         date_pill = f"昨天 · {_m_d_text(view)}"
     elif delta == -2:
-        title = _m_d_text(view)
         date_pill = f"前天 · {_m_d_text(view)}"
     else:
-        title = _m_d_text(view)
         date_pill = f"{_m_d_text(view)} · {_weekday_text(view)}"
 
     birth = _get_birth()
     milk_default = _default_milk(db)
     diaper_default = _default_diaper(db, create=True)
+    # 活动：实时计时中的活动（duration_min 为 NULL 且 end_at 为 NULL）与今日累计分钟
+    activity_ongoing = None
+    if is_today:
+        act_row = db.execute(
+            "SELECT * FROM activity_logs WHERE end_at IS NULL AND duration_min IS NULL "
+            "ORDER BY start_at DESC, id DESC LIMIT 1"
+        ).fetchone()
+        if act_row:
+            act_items = _clean_activity_names(act_row["items"])
+            activity_ongoing = {
+                "id": act_row["id"],
+                "start_iso": act_row["start_at"],
+                "start_hhmm": _hhmm(act_row["start_at"]),
+                "items_text": "、".join(act_items),
+            }
+    activity_minutes_today = sum(int(r["duration_min"] or 0) for r in activities if r["duration_min"] is not None)
+    # 亲喂：进行中的计时存 settings（不占 feed_logs 正式行，避免污染今日次数与统计）
+    nursing_ongoing = None
+    if is_today:
+        raw_n = get_setting(SETTING_NURSING_ONGOING, "") or ""
+        if raw_n:
+            try:
+                nd = json.loads(raw_n)
+            except ValueError:
+                nd = None
+            if isinstance(nd, dict) and nd.get("start_utc") and nd.get("side") in ("left", "right"):
+                nursing_ongoing = {
+                    "start_iso": nd["start_utc"],
+                    "start_hhmm": _hhmm(nd["start_utc"]),
+                    "side": nd["side"],
+                    "side_label": NURSING_SIDES[nd["side"]],
+                }
+    nursing_count_today = sum(1 for r in feeds if (r["feed_mode"] or "bottle") == "nursing")
+    # 首页动作区模块顺序与显隐（settings 配置，隐藏的模块不渲染）
+    ha_cfg = get_home_actions()
+    action_cards = [{"key": k} for k in ha_cfg["order"] if k not in ha_cfg["hidden"]]
+    # 今日小计五格：与首页模块共用显隐与顺序配置（仅今天视图；历史视图不带这些 key）
+    stat_cells = []
+    if is_today:
+        _stat_map = {
+            "feed": {"label": "奶量", "value": status["total_ml"], "unit": "ml", "sub": f"共 {status['bottle_count']} 次"},
+            "diaper": {"label": "尿布", "value": status["diaper_used"], "unit": "片", "sub": f"小便 {status['diaper_wet']} · 大便 {status['diaper_dirty']}"},
+            "sleep": {"label": "睡眠", "value": status["sleep_today_text"], "unit": "", "sub": f"共 {status['sleep_today_count']} 次", "dur": True},
+            "nursing": {"label": "亲喂", "value": status["nursing_count"], "unit": "次", "sub": f"共 {status['nursing_minutes_total']} 分钟"},
+            "activity": {"label": "活动", "value": status["activity_minutes_total"], "unit": "分", "sub": f"共 {status['activity_count']} 次"},
+        }
+        stat_cells = [_stat_map[k] for k in ha_cfg["order"] if k not in ha_cfg["hidden"] and k in _stat_map]
     return {
+        "action_cards": action_cards,
+        "stat_cells": stat_cells,
+        "nursing_ongoing": nursing_ongoing,
+        "nursing_count_today": nursing_count_today,
+        "activity_ongoing": activity_ongoing,
+        "activity_minutes_today": activity_minutes_today,
+        "activity_preset_items": list(ACTIVITY_PRESET_ITEMS),
+        "activity_custom_items": _activity_custom_items(),
         "active_tab": "record",
         "milk_options": [dict(r) for r in _milk_products(db)],
         "milk_transition": _milk_transition(db),
@@ -1457,6 +1654,7 @@ def _record_page_context(view: date) -> dict:
         "is_yesterday": delta == -1,
         "title": title,
         "date_pill": date_pill,
+        "date_nav_text": f"{_m_d_text(view)} {_weekday_text(view)}",
         "view_md": _m_d_text(view),
         "view_weekday": _weekday_text(view),
         "prev_date": (view - timedelta(days=1)).isoformat(),
@@ -2232,6 +2430,261 @@ def delete_sleep(rid: int):
     """删除睡眠记录。"""
     _delete_row("sleep_sessions", rid)
     return _ok("已删除睡眠记录")
+
+
+# ------------------------------------------------------------
+# 活动（首页卡片实时正计时 + 弹层补录 / 编辑 + 自定义常用项目）
+# ------------------------------------------------------------
+@bp.route("/records/activity/start", methods=["POST"])
+def start_activity():
+    """开始活动正计时：写入一条 end_at 与 duration_min 均为 NULL 的进行中记录。"""
+    items = _clean_activity_names(request.form.get("items_json") or request.form.get("items"))
+    if not items:
+        return _err("请先选择至少一项活动项目")
+    db = get_db()
+    exists = db.execute(
+        "SELECT id FROM activity_logs WHERE end_at IS NULL AND duration_min IS NULL LIMIT 1"
+    ).fetchone()
+    target = request.form.get("next") or "/"
+    if exists:
+        return _ok("已经有一条正在进行的活动计时了。", default_next=target)
+    now = utc_now()
+    db.execute(
+        "INSERT INTO activity_logs (start_at, end_at, duration_min, items, note, record_by, created_at, updated_at) "
+        "VALUES (?, NULL, NULL, ?, '', ?, ?, ?)",
+        (now, json.dumps(items, ensure_ascii=False), _record_by(), now, now),
+    )
+    db.commit()
+    return _ok(f"已开始活动 · {'、'.join(items)}", default_next=target)
+
+
+@bp.route("/records/activity/stop", methods=["POST"])
+def stop_activity():
+    """结束进行中的活动计时：写入结束时间与实际时长（不足 1 分钟按 1 分钟记）。"""
+    db = get_db()
+    row = db.execute(
+        "SELECT * FROM activity_logs WHERE end_at IS NULL AND duration_min IS NULL "
+        "ORDER BY start_at DESC, id DESC LIMIT 1"
+    ).fetchone()
+    target = request.form.get("next") or "/"
+    if not row:
+        return _ok("没有正在进行的活动。", default_next=target)
+    now_dt = datetime.now(timezone.utc)
+    start_dt = _local_dt(row["start_at"]) or now_dt
+    minutes = max(1, round((now_dt - start_dt.astimezone(timezone.utc)).total_seconds() / 60))
+    now = utc_now()
+    db.execute(
+        "UPDATE activity_logs SET end_at = ?, duration_min = ?, updated_at = ? WHERE id = ?",
+        (now, minutes, now, row["id"]),
+    )
+    db.commit()
+    return _ok(f"已记录 · 活动 {minutes} 分钟", default_next=target)
+
+
+@bp.route("/records/activity", methods=["POST"])
+def create_activity():
+    """补录活动（使用完整表单：起止时间、时长、项目、备注）。"""
+    data, err = _read_activity_form()
+    if err:
+        return _err(err)
+    db = get_db()
+    now = utc_now()
+    cur = db.execute(
+        "INSERT INTO activity_logs (start_at, end_at, duration_min, items, note, record_by, created_at, updated_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (data["start_utc"], data["end_utc"], data["duration_min"], data["items_json"], data["note"], _record_by(), now, now),
+    )
+    db.commit()
+    return _ok(
+        f"已记录 · 活动 {data['duration_min']} 分钟",
+        default_next=request.form.get("next") or "/",
+        undo={"op": "delete_row", "table": "activity_logs", "id": cur.lastrowid},
+    )
+
+
+@bp.route("/records/activity/<int:rid>", methods=["POST"])
+def update_activity(rid: int):
+    """编辑活动记录。"""
+    _get_row("activity_logs", rid)
+    data, err = _read_activity_form()
+    if err:
+        return _err(err)
+    db = get_db()
+    db.execute(
+        "UPDATE activity_logs SET start_at = ?, end_at = ?, duration_min = ?, items = ?, note = ?, updated_at = ? WHERE id = ?",
+        (data["start_utc"], data["end_utc"], data["duration_min"], data["items_json"], data["note"], utc_now(), rid),
+    )
+    db.commit()
+    return _ok("已更新活动记录", default_next=request.form.get("next") or "/")
+
+
+@bp.route("/records/activity/<int:rid>/delete", methods=["POST"])
+def delete_activity(rid: int):
+    """删除活动记录。"""
+    _delete_row("activity_logs", rid)
+    return _ok("已删除活动记录", default_next=request.form.get("next") or "/")
+
+
+# ------------------------------------------------------------
+# 母乳亲喂（复用 feed_logs 预留字段 + settings 暂存进行中计时）
+# ------------------------------------------------------------
+def _nursing_msg(side: str, minutes: int) -> str:
+    """生成亲喂摘要文案，如「母乳亲喂 · 左 12 分钟」。"""
+    label = NURSING_SIDES.get(side, "左")
+    if side == "both":
+        return f"母乳亲喂 · 左右 {minutes} 分钟"
+    return f"母乳亲喂 · {label} {minutes} 分钟"
+
+
+def _read_nursing_form() -> tuple[dict, str | None]:
+    """读取并校验亲喂补录 / 编辑表单（开始时间 + 侧别 + 时长分钟 + 备注）。"""
+    t = _parse_local(request.form.get("time"))
+    if t is None:
+        return {}, "请填写正确的开始时间"
+    side = (request.form.get("nursing_side") or "").strip()
+    if side not in NURSING_SIDES:
+        return {}, "请选择亲喂侧别（左 / 右 / 左右）"
+    try:
+        duration_min = _int_or_none(request.form.get("duration_min"), lo=1, hi=1440)
+    except ValueError:
+        duration_min = None
+    if duration_min is None:
+        return {}, "请填写亲喂时长（1～1440 分钟）"
+    note = (request.form.get("note") or "").strip()[:200]
+    return {"time_utc": _to_utc_iso(t), "side": side, "duration_min": duration_min, "note": note}, None
+
+
+def _get_nursing_ongoing() -> dict | None:
+    """读取 settings 里暂存的进行中亲喂计时，非法数据视为无。"""
+    raw = get_setting(SETTING_NURSING_ONGOING, "") or ""
+    if not raw:
+        return None
+    try:
+        nd = json.loads(raw)
+    except ValueError:
+        return None
+    if isinstance(nd, dict) and nd.get("start_utc") and nd.get("side") in ("left", "right"):
+        return nd
+    return None
+
+
+@bp.route("/records/nursing/start", methods=["POST"])
+def start_nursing():
+    """开始亲喂正计时：选左/右侧，计时暂存 settings，跨刷新与多设备同步。"""
+    side = (request.form.get("side") or "").strip()
+    target = request.form.get("next") or "/"
+    if side not in ("left", "right"):
+        return _err("请选择左侧或右侧开始亲喂")
+    if _get_nursing_ongoing():
+        return _ok("已经有一条正在进行的亲喂计时了。", default_next=target)
+    set_setting(SETTING_NURSING_ONGOING, json.dumps({
+        "start_utc": utc_now(), "side": side, "by": _record_by(),
+    }, ensure_ascii=False))
+    get_db().commit()
+    return _ok(f"开始{NURSING_SIDES[side]}侧亲喂计时", default_next=target)
+
+
+@bp.route("/records/nursing/stop", methods=["POST"])
+def stop_nursing():
+    """结束亲喂计时：正式写入 feed_logs（feed_mode=nursing），不足 1 分钟按 1 分钟记。"""
+    target = request.form.get("next") or "/"
+    nd = _get_nursing_ongoing()
+    if not nd:
+        return _ok("当前没有正在进行的亲喂。", default_next=target)
+    now_dt = datetime.now(timezone.utc)
+    start_dt = _local_dt(nd["start_utc"]) or now_dt
+    minutes = max(1, round((now_dt - start_dt.astimezone(timezone.utc)).total_seconds() / 60))
+    db = get_db()
+    now = utc_now()
+    cur = db.execute(
+        "INSERT INTO feed_logs (time, feed_mode, type, amount_ml, nursing_side, nursing_minutes, "
+        "milk_product_id, note, record_by, created_at, updated_at) "
+        "VALUES (?, 'nursing', 'breast_milk', 0, ?, ?, NULL, '', ?, ?, ?)",
+        (nd["start_utc"], nd["side"], minutes, nd.get("by") or _record_by(), now, now),
+    )
+    set_setting(SETTING_NURSING_ONGOING, "")
+    db.commit()
+    return _ok(
+        f"已记录 · {_nursing_msg(nd['side'], minutes)}",
+        default_next=target,
+        undo={"op": "delete_row", "table": "feed_logs", "id": cur.lastrowid},
+    )
+
+
+@bp.route("/records/nursing", methods=["POST"])
+def create_nursing():
+    """补录母乳亲喂记录（不扣奶粉库存、奶量记 0 ml）。"""
+    data, err = _read_nursing_form()
+    if err:
+        return _err(err)
+    db = get_db()
+    now = utc_now()
+    cur = db.execute(
+        "INSERT INTO feed_logs (time, feed_mode, type, amount_ml, nursing_side, nursing_minutes, "
+        "milk_product_id, note, record_by, created_at, updated_at) "
+        "VALUES (?, 'nursing', 'breast_milk', 0, ?, ?, NULL, ?, ?, ?, ?)",
+        (data["time_utc"], data["side"], data["duration_min"], data["note"], _record_by(), now, now),
+    )
+    db.commit()
+    return _ok(
+        f"已记录 · {_nursing_msg(data['side'], data['duration_min'])}",
+        default_next=request.form.get("next") or "/",
+        undo={"op": "delete_row", "table": "feed_logs", "id": cur.lastrowid},
+    )
+
+
+@bp.route("/records/nursing/<int:rid>", methods=["POST"])
+def update_nursing(rid: int):
+    """编辑母乳亲喂记录（仅限 feed_mode=nursing 的行，不动瓶喂与奶粉库存）。"""
+    old = _get_row("feed_logs", rid)
+    if old["feed_mode"] != "nursing":
+        return _err("这不是亲喂记录")
+    data, err = _read_nursing_form()
+    if err:
+        return _err(err)
+    db = get_db()
+    db.execute(
+        "UPDATE feed_logs SET time = ?, nursing_side = ?, nursing_minutes = ?, note = ?, updated_at = ? "
+        "WHERE id = ?",
+        (data["time_utc"], data["side"], data["duration_min"], data["note"], utc_now(), rid),
+    )
+    db.commit()
+    return _ok("已更新亲喂记录", default_next=request.form.get("next") or "/")
+
+
+@bp.route("/records/nursing/<int:rid>/delete", methods=["POST"])
+def delete_nursing(rid: int):
+    """删除母乳亲喂记录。"""
+    old = _get_row("feed_logs", rid)
+    if old["feed_mode"] != "nursing":
+        return _err("这不是亲喂记录")
+    _delete_row("feed_logs", rid)
+    return _ok("已删除亲喂记录", default_next=request.form.get("next") or "/")
+
+
+@bp.route("/records/activity/custom-items", methods=["POST"])
+def activity_custom_items():
+    """新增或移除自定义活动常用项（存 settings，JSON 接口）。"""
+    action = (request.form.get("action") or "add").strip()
+    name = (request.form.get("name") or "").strip()[:20]
+    custom = _activity_custom_items()
+    if action == "add":
+        if not name:
+            return jsonify({"ok": False, "error": "请输入项目名称"}), 400
+        if name in ACTIVITY_PRESET_ITEMS:
+            return jsonify({"ok": True, "custom": custom, "name": name})
+        if name not in custom:
+            if len(custom) >= 30:
+                return jsonify({"ok": False, "error": "自定义项目最多 30 个，请先删除不用的"}), 400
+            custom.append(name)
+            set_setting(SETTING_ACTIVITY_CUSTOM, json.dumps(custom, ensure_ascii=False))
+            get_db().commit()
+    elif action == "remove":
+        if name in custom:
+            custom = [c for c in custom if c != name]
+            set_setting(SETTING_ACTIVITY_CUSTOM, json.dumps(custom, ensure_ascii=False))
+            get_db().commit()
+    return jsonify({"ok": True, "custom": custom, "name": name})
 
 
 # ------------------------------------------------------------

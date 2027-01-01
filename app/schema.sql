@@ -66,6 +66,7 @@ CREATE INDEX IF NOT EXISTS idx_list_items_list ON list_items(list_id, sort, id);
 CREATE TABLE IF NOT EXISTS baby_profile (
     id          INTEGER PRIMARY KEY CHECK (id = 1),
     birth_date  TEXT,                    -- 出生日期 YYYY-MM-DD；NULL = 未设置 / 未出生
+    name        TEXT,                    -- 宝宝名字；NULL = 未设置（问候语用「小宝宝」）
     created_at  TEXT    NOT NULL,        -- 创建时间（UTC）
     updated_at  TEXT    NOT NULL         -- 更新时间（UTC）
 );
@@ -296,3 +297,19 @@ CREATE TABLE IF NOT EXISTS med_reminders (
     updated_at      TEXT    NOT NULL     -- 更新时间（UTC）
 );
 CREATE INDEX IF NOT EXISTS idx_med_reminders_active ON med_reminders(active, next_at);
+
+-- ------------------------------------------------------------
+-- 活动记录（卡片实时正计时 + 完整表单补录 / 编辑）
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS activity_logs (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    start_at     TEXT    NOT NULL,                -- 开始时间（UTC）
+    end_at       TEXT,                            -- 结束时间（UTC）；NULL = 计时进行中 或 补录未填结束时间
+    duration_min INTEGER,                         -- 活动时长（分钟）；NULL 且 end_at 为空 = 正在实时计时
+    items        TEXT    NOT NULL DEFAULT '[]',   -- 活动项目名称（JSON 数组字符串，含用户自定义常用项）
+    note         TEXT    NOT NULL DEFAULT '',     -- 备注
+    record_by    TEXT    NOT NULL,                -- 记录人姓名
+    created_at   TEXT    NOT NULL,                -- 创建时间（UTC）
+    updated_at   TEXT    NOT NULL                 -- 更新时间（UTC）
+);
+CREATE INDEX IF NOT EXISTS idx_activity_logs_start ON activity_logs(start_at);

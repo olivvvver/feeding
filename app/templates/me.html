@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}我的 · 喂养本{% endblock %}
+{% block top_left %}
+<div class="eyebrow">宝宝 · 清单 · 设置</div>
+<h1>我的</h1>
+{% endblock %}
+
+{% block content %}
+<section class="page on" id="page-me" aria-label="我的">
+
+  {# ---------------- 宝宝小卡（点按设置出生日期） ---------------- #}
+  <button type="button" class="me-baby" id="meBaby" aria-label="宝宝信息（名字与出生日期），点按修改">
+    <span class="me-ic"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg></span>
+    <span class="me-txt">
+      <span class="me-t">{{ baby_name or '宝宝' }}</span>
+      <span class="me-d">{{ age.age_line }}{% if birth_date %} · {{ birth_date }}{% endif %}</span>
+    </span>
+    <span class="s-go"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
+  </button>
+
+  {# ---------------- 入口行 ---------------- #}
+  <div class="me-rows">
+    <a class="me-row" href="{{ url_for('main.lists') }}">
+      <span class="me-ic"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg></span>
+      <span class="me-txt">
+        <span class="me-t">清单</span>
+        <span class="me-d">产前产后待办与囤货盘点</span>
+      </span>
+      <span class="s-go"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
+    </a>
+    <button type="button" class="me-row" id="meSettings" aria-haspopup="dialog">
+      <span class="me-ic"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg></span>
+      <span class="me-txt">
+        <span class="me-t">设置</span>
+        <span class="me-d">记录人 · 外观 · 首页模块 · 导出备份</span>
+      </span>
+      <span class="s-go"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
+    </button>
+  </div>
+</section>
+{% endblock %}

@@ -1,9 +1,10 @@
 /* 喂养本 Service Worker：只接管本站静态资源，不缓存任何页面与数据。
    静态资源用「网络优先、失败回退缓存」，避免前端更新后手机一直用旧 JS/CSS。 */
-const CACHE = 'feeding-static-v25';
+const ASSET_VERSION = '__ASSET_VERSION__';
+const CACHE = 'feeding-static-' + ASSET_VERSION;
 const ASSETS = [
-  '/static/app.css?v=20270101-8',
-  '/static/app.js?v=20270101-8',
+  '/static/app.css?v=' + ASSET_VERSION,
+  '/static/app.js?v=' + ASSET_VERSION,
   '/static/icons/icon-192.png',
   '/static/icons/icon-512.png',
   '/static/icons/apple-touch-icon.png',
